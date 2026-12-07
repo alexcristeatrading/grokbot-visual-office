@@ -38,7 +38,7 @@ test('dashboard loads in Italian with live bridge data', { skip: !existsSync(CHR
     btn: document.getElementById('b-lang').textContent, team: document.getElementById('b-team').textContent, n: VisualOffice.app.data.agents.length,
     src: VisualOffice.app.src.source, refresh: VisualOffice.app.cfg.refreshSec, counts: document.getElementById('counts').textContent,
   }));
-  assert.equal(s.lang, 'it'); assert.equal(s.title, 'My AI Company'); assert.equal(s.src, 'live'); assert.equal(s.n, 9);
+  assert.equal(s.lang, 'it'); assert.equal(s.title, 'Ufficio del Socio Supremo Alex'); assert.equal(s.src, 'live'); assert.equal(s.n, 9);
   assert.equal(s.refresh, 15); assert.equal(s.btn, 'EN'); assert.match(s.team, /Squadra/); assert.match(s.stamp, /Dati in tempo reale/); assert.match(s.counts, /Serve te/);
   await page.screenshot({ path: join(SHOTS, 'office-it.png') });
 });

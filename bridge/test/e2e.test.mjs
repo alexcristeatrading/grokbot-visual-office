@@ -18,7 +18,7 @@ after(async () => { B && B.stop(); W && await W.close(); });
 
 test('seed: 9 agents, all idle with no tasks, Director is the boss, valid schema', async () => {
   const o = await office();
-  assert.equal(o.office.name, 'My AI Company');
+  assert.equal(o.office.name, 'Ufficio del Socio Supremo Alex');
   assert.deepEqual(o.agents.map((a) => a.id), AGENTS);
   assert.deepEqual(o.projects.map((p) => p.id), ['ai-company', 'trading-journal', 'saas', 'marketing-launch', 'personal']);
   for (const a of o.agents) { assert.equal(a.status, 'idle'); assert.deepEqual(a.tasks, []); assert.equal(a.lastActive, null); }

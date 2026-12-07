@@ -1,4 +1,4 @@
-# My AI Company · Visual Office
+# Ufficio del Socio Supremo Alex · Visual Office
 
 Questa cartella è Grokbot Visual Office (Apache-2.0, `LICENSE` e `NOTICE` invariati, file modificati marcati in testa
 con «Modified for My AI Company») più un piccolo ponte dati su Cloudflare e una CLI per gli agenti.
@@ -86,7 +86,7 @@ Un agente `working` senza eventi da 2 h compare come «Bloccato» (stato derivat
 ## Messaggio da inviare a ogni agente (sostituisci `<agente>`)
 
 > **Ufficio virtuale — come riportare lo stato**
-> Alex segue il lavoro di tutti nella dashboard My AI Company (Visual Office). Usa la CLI `office` sul box con il tuo id
+> Alex segue il lavoro di tutti nella dashboard Ufficio del Socio Supremo Alex (Visual Office). Usa la CLI `office` sul box con il tuo id
 > (`<agente>`: director, developer, inspector, trader, creative, marketing, licensing, strategist, assistant).
 > Il token è già in `~/.config/my-ai-company/office.json`: non stamparlo e non metterlo in chat o nei commit.
 >

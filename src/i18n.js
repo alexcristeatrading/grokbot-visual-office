@@ -44,7 +44,7 @@
       langName: 'EN', today: 'Today', syncFail: 'Sync failed', lastGood: 'last good data {t}', approve: 'Approve', reject: 'Reject', notePh: 'Optional note', ts_archived: 'Archived'
     },
     it: {
-      title: 'My AI Company', team: 'Squadra', refresh: 'Aggiorna', fit: 'Adatta', lang: 'EN',
+      title: 'Ufficio del Socio Supremo Alex', team: 'Squadra', refresh: 'Aggiorna', fit: 'Adatta', lang: 'EN',
       live: 'Dati in tempo reale', sample: 'Dati di esempio', snapshot: 'Snapshot incorporato', updated: 'Aggiornato',
       now: 'In corso', done: 'Completati', confirm: 'Serve te', nothingNow: 'Nessuna attività in corso',
       nothingDone: 'Ancora niente di completato', nothingConfirm: 'Niente da approvare 👍', more: 'Mostra altri {n}',
