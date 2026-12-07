@@ -55,7 +55,14 @@
       });
       return {
         sync: sync, onChange: function (f) { subs.push(f); },
-        status: function (a, t, c) { var l = local[c.id]; if (l && (l.state === 'sending' || l.state === 'failed')) return { state: l.state }; return (srv && srv[c.id]) || (l ? { state: l.state } : null); },
+        /* Modified for My AI Company (2026-12-07): the server is authoritative once it has the answer. A local 'failed'
+           (this browser's POST was refused, e.g. 409) no longer hides the stored answer; a server 'failed' means the answer
+           IS stored but its delivery to the agent's webhook failed (returned with stored:true and the stored text). */
+        status: function (a, t, c) { var l = local[c.id], s = srv && srv[c.id];
+          if (l && l.state === 'sending') return { state: 'sending' };
+          if (s) return s.state === 'failed' ? Object.assign({}, s, { stored: true }) : s;
+          if (l && l.state === 'failed') return { state: 'failed' };
+          return l ? { state: l.state } : null; },
         busy: function () { var e = document.activeElement; return !!(e && e.closest && e.closest('.rbox')) || [].some.call(document.querySelectorAll('.rbox textarea'), function (t) { return t.value.trim(); }); },
         box: function (a, t, c) { var T = PO.i18n.t;
           return '<div class="rbox" data-cid="' + esc(c.id) + '" data-ag="' + esc(a.id) + '" data-tid="' + esc(t.id) + '" data-tk="' + esc(t.title) + '" data-q="' + esc(c.question) + '"><textarea rows="1" placeholder="' + esc(T('replyPh')) + '"></textarea>' +

@@ -89,7 +89,10 @@
       a.pending = 0;
       a.tasks.forEach(function (t) { t.confirms.forEach(function (c) {
         var r = null; if (R && R.status && c.baseStatus === 'pending') { try { r = R.status(a, t, c); } catch (e) { r = null; } }
-        c.reply = r || null; c.status = r && ANSWERED[r.state] ? 'answered' : c.baseStatus;
+        c.reply = r || null;
+        /* Modified for My AI Company (2026-12-07): a stored answer whose delivery to the agent failed (server state 'failed',
+           stored:true) is still an answer: the question leaves "Serve te" and shows the recorded decision. */
+        c.status = r && (ANSWERED[r.state] || (r.state === 'failed' && r.stored)) ? 'answered' : c.baseStatus;
         if (c.status === 'pending' && !c.closed) a.pending++;
       }); });
       // an agent that was only "waiting for you" goes back to idle once everything is answered

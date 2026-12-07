@@ -92,13 +92,22 @@
       }).join('') : '<div class="emp">' + esc(t('nothingDocs')) + '</div>';
     }
     else {
+      /* Modified for My AI Company (2026-12-07): show the recorded answer ("Tua risposta: …") and, when the answer is stored
+         but not delivered to the agent, say so precisely instead of the generic "Invio non riuscito". */
+      var flagOf = function (r) {
+        if (r.state === 'failed' && r.stored) return t('rs_stored_undelivered');
+        return r.label || t('rs_' + r.state);
+      };
       var qItem = function (p, i, list, pre) { var same = i > 0 && list[i - 1][1] === p[1], c = p[2], r = c.reply;
+        var stored = r && r.text && (r.stored || r.state === 'answered' || r.state === 'seen' || r.state === 'handled');
         return (same ? '' : (i ? '</div>' : '') + '<div class="it q">' + (team ? '<span class="agt" style="--c:' + esc(p[0].color || '#89a') + '">' + esc(p[0].name) + '</span>' : '') + '<div class="tn">' + esc(p[1].title) + '</div>') +
-          '<div class="qq">❓ ' + esc(c.question) + (r ? ' <span class="rflag r-' + esc(r.state) + '">' + esc(r.label || t('rs_' + r.state)) + '</span>' : '') +
+          '<div class="qq">❓ ' + esc(c.question) + (r ? ' <span class="rflag r-' + esc(r.state) + (r.stored ? ' r-stored' : '') + '">' + esc(flagOf(r)) + '</span>' : '') +
+          (stored ? '<div class="rans">' + esc(t('yourAnswer')) + ' <b>' + esc(r.text) + '</b></div>' : '') +
           (R && R.box ? R.box(p[0], p[1], c) : app.cfg.onConfirm ? '<br><button class="ans" data-k="' + pre + i + '">' + esc(t('answer')) + '</button>' : '') + '</div>'; };
       h = conf.length ? conf.map(function (p, i) { return qItem(p, i, conf, 'p'); }).join('') + '</div>' : '<div class="emp">' + esc(t('nothingConfirm')) + '</div>';
       if (cls.length) h += '<details class="answered closedq"' + (UI.state.clsOpen ? ' open' : '') + '><summary>' + esc(t('closedN', { n: cls.length })) + '</summary>' + cls.map(function (p, i) { return qItem(p, i, cls, 'c'); }).join('') + '</div></details>';
-      if (ans.length) h += '<details class="answered"' + (UI.state.ansOpen ? ' open' : '') + '><summary>✓ ' + esc(t('answeredN', { n: ans.length })) + '</summary>' + ans.map(function (p, i) { return qItem(p, i, ans, 'a'); }).join('') + '</div></details>';
+      var undelivered = ans.some(function (p) { var r = p[2].reply; return r && r.state === 'failed' && r.stored; });
+      if (ans.length) h += '<details class="answered"' + (UI.state.ansOpen || (undelivered && UI.state.ansOpen !== false) ? ' open' : '') + '><summary>✓ ' + esc(t('answeredN', { n: ans.length })) + '</summary>' + ans.map(function (p, i) { return qItem(p, i, ans, 'a'); }).join('') + '</div></details>';
     }
     var body = $('p-body'), keep = UI.state.lastKey === sel.type + sel.id + tab ? body.scrollTop : 0; UI.state.lastKey = sel.type + sel.id + tab;
     body.innerHTML = h; body.scrollTop = keep;

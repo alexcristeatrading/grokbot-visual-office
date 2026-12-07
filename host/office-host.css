@@ -2,3 +2,8 @@
 .rbox .rr button.apv{background:#2fb36b;color:#fff;border-color:#2fb36b}
 .rbox .rr button.rej{background:#fff;color:#a3361f;border-color:#f0a58f}
 .rbox .rr button[disabled]{opacity:.55}
+/* Recorded answer + "Cambia risposta" (fix/office-ask-approval, 2026-12-07) */
+.rans{margin-top:6px;font-size:13px;color:#1d5c38}
+.rflag.r-stored{border-color:#f0c48a;color:#b4600f;background:#fff7ec}
+details.rchange{margin-top:6px}
+details.rchange>summary{cursor:pointer;font-size:12px;color:#5b6a82}
