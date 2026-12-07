@@ -40,8 +40,8 @@ cd bridge
 node scripts/gen-tokens.mjs staging && node scripts/gen-tokens.mjs production   # già fatto: crea i token fuori da git
 scripts/deploy.sh staging        # test + migrazioni D1 + deploy + secret TOKEN_<AGENTE>
 scripts/deploy.sh production
-# Access: solo alexcristeatrading@icloud.com; bypass (token Bearer) su /api/events, /api/ack, /api/health
-node scripts/setup-access.mjs production my-ai-company-office.<TUO-SOTTODOMINIO>.workers.dev alexcristeatrading@icloud.com
+# Access: solo alexcristeatrading@icloud.com e senseialexplaystation@gmail.com; bypass (token Bearer) su /api/events, /api/ack, /api/health, /api/messages
+node scripts/setup-access.mjs production my-ai-company-office.<TUO-SOTTODOMINIO>.workers.dev alexcristeatrading@icloud.com senseialexplaystation@gmail.com
 # stampa ACCESS_TEAM_DOMAIN e ACCESS_AUD: scrivili in wrangler.jsonc (env.production.vars) e ripubblica
 scripts/deploy.sh production
 # URL del ponte per la CLI:
@@ -114,3 +114,37 @@ Grok Bot non è stato verificato: va provato con una consegna reale.*
 - I token per agente danno tracciabilità, non isolamento forte: il box è condiviso.
 - I task `done` più vecchi di 30 giorni e oltre 40 per agente non compaiono in `office.json` (restano nel log).
 - `events` è append-only (trigger SQL); backup di D1: `npx wrangler d1 export DB --env production --remote --output backup.sql`.
+
+
+## Login con Google (Sign in with Google)
+
+Oggi l’accesso avviene con il codice monouso inviato da Cloudflare all’email autorizzata
+(`alexcristeatrading@icloud.com` o `senseialexplaystation@gmail.com`). Funziona anche dal telefono
+con la Gmail, senza un pulsante «Accedi con Google».
+
+Per aggiungere davvero «Sign in with Google» serve un client OAuth in Google Cloud (non lo
+abbiamo e non si può creare da qui). Passi per Alex:
+
+1. Apri [Google Cloud Console](https://console.cloud.google.com/), crea o scegli un progetto.
+2. API e servizi → Schermata consenso OAuth: tipo Esterno (o Interno se Workspace), nome
+   «Ufficio del Socio Supremo Alex», email di supporto e di contatto la tua.
+3. API e servizi → Credenziali → Crea credenziali → ID client OAuth → applicazione Web.
+4. URI di reindirizzamento autorizzati (esatto):
+   `https://patient-glitter-15fc.cloudflareaccess.com/cdn-cgi/access/callback`
+5. Copia ID client e segreto client e consegnameli in privato (non in git, non in chat di gruppo).
+   A quel punto aggiungo l’identity provider Google su Cloudflare Access e il pulsante compare
+   nella pagina di login.
+
+## CLI per gli agenti (oltre a status / progress / ask / done / idle / ack)
+
+```bash
+# documento o file prodotto (compare nella scheda Documenti dell’agente)
+office artifact <agente> "Titolo del documento" https://... [--kind document|file|link|image]
+
+# risposta in chat sulla dashboard (destinatario predefinito: Alex)
+office say <agente> "testo" [--to alex|sviluppo|business|<agente>]
+```
+
+I gruppi `sviluppo` e `business` sono «Sviluppo Trading Journal» e «Business e Lancio».
+`office say` scrive solo sulla dashboard (non chiama il webhook). Il webhook riceve solo i messaggi di Alex dalla chat e le risposte Approva/Rifiuta.
+Le chiamate vocali dalla dashboard non sono previste.

@@ -21,7 +21,8 @@
       agents: '{n} 位', teamSub: '进行中 {r} · 待你确认 {c}', progress: '进度',
       c_working: '工作', c_meeting: '开会', c_waiting: '待确认', c_stuck: '卡住', c_idle: '摸鱼', c_offline: '充电',
       hint: '拖动平移 · 滚轮/双指缩放 · 点人物或工位查看任务',
-      langName: '中文', today: '今天', syncFail: '同步失败', lastGood: '最后有效数据 {t}', approve: '同意', reject: '拒绝', notePh: '备注（可选）', ts_archived: '已归档'
+      langName: '中文', today: '今天', syncFail: '同步失败', lastGood: '最后有效数据 {t}', approve: '同意', reject: '拒绝', notePh: '备注（可选）', ts_archived: '已归档',
+      docs: '文档', nothingDocs: '还没有文档', chat: '聊天', chatSend: '发送', chatPh: '写一条消息…', chatTo: '发给', chatEmpty: '还没有消息', chatSent: '已送达', chatSending: '发送中', chatFailed: '未送达', chatVoice: '此版本不支持语音通话'
     },
     en: {
       title: 'Grokbot Visual Office', team: 'Team', refresh: 'Refresh', fit: 'Fit', lang: '中文',
@@ -41,7 +42,8 @@
       agents: '{n} members', teamSub: '{r} running · {c} need you', progress: 'Progress',
       c_working: 'Working', c_meeting: 'Meeting', c_waiting: 'Needs you', c_stuck: 'Stuck', c_idle: 'Idle', c_offline: 'Charging',
       hint: 'Drag to pan · wheel/pinch to zoom · tap a character or desk',
-      langName: 'EN', today: 'Today', syncFail: 'Sync failed', lastGood: 'last good data {t}', approve: 'Approve', reject: 'Reject', notePh: 'Optional note', ts_archived: 'Archived'
+      langName: 'EN', today: 'Today', syncFail: 'Sync failed', lastGood: 'last good data {t}', approve: 'Approve', reject: 'Reject', notePh: 'Optional note', ts_archived: 'Archived',
+      docs: 'Documents', nothingDocs: 'no documents yet', chat: 'Chat', chatSend: 'Send', chatPh: 'Write a message…', chatTo: 'To', chatEmpty: 'No messages yet', chatSent: 'Delivered', chatSending: 'Sending', chatFailed: 'Failed', chatVoice: 'Voice calls are not available in this version'
     },
     it: {
       title: 'Ufficio del Socio Supremo Alex', team: 'Squadra', refresh: 'Aggiorna', fit: 'Adatta', lang: 'EN',
@@ -61,7 +63,8 @@
       agents: '{n} membri', teamSub: '{r} in corso · {c} servono te', progress: 'Avanzamento',
       c_working: 'Al lavoro', c_meeting: 'Riunione', c_waiting: 'Serve te', c_stuck: 'Bloccati', c_idle: 'In attesa', c_offline: 'Offline',
       hint: 'Trascina per spostarti · rotella/pizzico per lo zoom · tocca un agente o una scrivania',
-      langName: 'IT', today: 'Oggi', syncFail: 'Sincronizzazione non riuscita', lastGood: 'ultimo dato valido {t}', approve: 'Approva', reject: 'Rifiuta', notePh: 'Nota facoltativa'
+      langName: 'IT', today: 'Oggi', syncFail: 'Sincronizzazione non riuscita', lastGood: 'ultimo dato valido {t}', approve: 'Approva', reject: 'Rifiuta', notePh: 'Nota facoltativa',
+      docs: 'Documenti', nothingDocs: 'nessun documento ancora', chat: 'Chat', chatSend: 'Invia', chatPh: 'Scrivi un messaggio…', chatTo: 'A', chatEmpty: 'Nessun messaggio ancora', chatSent: 'Inviato', chatSending: 'Invio in corso', chatFailed: 'Non consegnato', chatVoice: 'Le chiamate vocali non sono previste in questa versione'
     }
   };
   var lang = 'zh';

@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import { existsSync, mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 import puppeteer from 'puppeteer-core';
-import { startBridge, mockWebhook, cli, until, BRIDGE } from './helpers.mjs';
+import { startBridge, mockWebhook, cli, cliAsync, until, BRIDGE } from './helpers.mjs';
 
 const CHROME = process.env.CHROME_PATH || '/usr/bin/google-chrome';
 const SHOTS = join(BRIDGE, 'test-artifacts'); mkdirSync(SHOTS, { recursive: true });
@@ -13,7 +13,7 @@ let B, W, browser, page, cid, failOffice = false;
 
 before(async () => {
   W = await mockWebhook();
-  B = await startBridge({ vars: { WEBHOOK_DEVELOPER: W.url('/hook/developer') } });
+  B = await startBridge({ vars: { WEBHOOK_DEVELOPER: W.url('/hook/developer'), WEBHOOK_DIRECTOR: W.url('/hook/director') } });
   cli(B.base, 'developer', ['status', 'developer', 'working', '--task', 'tj-001', 'Analisi del codice del Journal', '--project', 'trading-journal']);
   cli(B.base, 'developer', ['progress', 'developer', 'tj-001', '0.4', '--note', '12/30 file']);
   cid = /confirmId: (\S+)/.exec(cli(B.base, 'developer', ['ask', 'developer', 'tj-001', 'Apro una PR con 3 fix?']).out)[1];
@@ -71,4 +71,35 @@ test('sync failure shows the warning badge and keeps the last good snapshot', { 
   await page.evaluate(() => VisualOffice.app.refresh());
   const ok = await page.evaluate(() => document.getElementById('stamp').className);
   assert.doesNotMatch(ok, /err/);
+});
+
+test('agent panel Documenti tab is empty, then shows a real artifact; chat panel works', { skip: !existsSync(CHROME) && 'Chrome not found' }, async () => {
+  await page.evaluate(() => { VisualOffice.ui.open({ type: 'agent', id: 'inspector' }); });
+  await page.waitForFunction(() => [...document.querySelectorAll('#p-tabs button')].some((b) => b.dataset.tab === 'docs'));
+  await page.evaluate(() => document.querySelector('#p-tabs button[data-tab="docs"]').click());
+  const empty = await page.$eval('#p-body .emp', (e) => e.textContent);
+  assert.equal(empty, 'nessun documento ancora');
+  await page.screenshot({ path: join(SHOTS, 'office-it-docs-empty.png') });
+
+  assert.equal(cli(B.base, 'inspector', ['artifact', 'inspector', 'Report QA', 'https://example.com/qa-report', '--kind', 'document']).code, 0);
+  await page.evaluate(() => VisualOffice.app.refresh());
+  await until(() => page.evaluate(() => VisualOffice.app.data.agents.find((a) => a.id === 'inspector').artifacts.length > 0));
+  await page.evaluate(() => { VisualOffice.ui.open({ type: 'agent', id: 'inspector' }); VisualOffice.ui.state.tab = 'docs'; VisualOffice.ui.renderPanel(); });
+  const doc = await page.$eval('#p-body .doc a.tn', (e) => ({ t: e.textContent, href: e.getAttribute('href') }));
+  assert.equal(doc.t, 'Report QA'); assert.equal(doc.href, 'https://example.com/qa-report');
+  await page.screenshot({ path: join(SHOTS, 'office-it-docs.png') });
+
+  await page.click('#b-chat');
+  await page.waitForSelector('#chat-panel.open');
+  const chatEmpty = await page.$eval('#ch-body .emp', (e) => e.textContent);
+  assert.equal(chatEmpty, 'Nessun messaggio ancora');
+  const voice = await page.$eval('#ch-voice', (e) => e.textContent);
+  assert.match(voice, /chiamate vocali non sono previste/i);
+  await page.screenshot({ path: join(SHOTS, 'office-it-chat-empty.png') });
+
+  assert.equal((await cliAsync(B.base, 'director', ['say', 'director', 'Messaggio di prova dalla dashboard', '--to', 'inspector'])).code, 0);
+  await page.evaluate(() => VisualOffice.chat.load());
+  const msg = await until(() => page.evaluate(() => { const e = document.querySelector('#ch-body .ch-tx'); return e && e.textContent; }));
+  assert.equal(msg, 'Messaggio di prova dalla dashboard');
+  await page.screenshot({ path: join(SHOTS, 'office-it-chat.png') });
 });

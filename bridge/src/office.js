@@ -7,7 +7,7 @@ const DONE_DAYS = 30;
 export async function buildOffice(env, now = Date.now()) {
   const staleMs = (+env.STALE_HOURS || 2) * 36e5;
   const since = new Date(now - DONE_DAYS * 864e5).toISOString();
-  const [projects, agents, tasks, subtasks, confirms, last, meta] = await env.DB.batch([
+  const [projects, agents, tasks, subtasks, confirms, last, meta, artifacts] = await env.DB.batch([
     env.DB.prepare('SELECT id, name FROM projects ORDER BY sort, id'),
     env.DB.prepare('SELECT * FROM agents ORDER BY sort, id'),
     env.DB.prepare(`SELECT * FROM tasks WHERE status IN ('running','queued','stuck') OR COALESCE(done_at, updated_at, '') >= ?
@@ -16,6 +16,7 @@ export async function buildOffice(env, now = Date.now()) {
     env.DB.prepare('SELECT c.id, c.task_id, c.question, c.status, a.confirm_id AS has_answer FROM confirms c LEFT JOIN answers a ON a.confirm_id = c.id ORDER BY c.created_at, c.id'),
     env.DB.prepare('SELECT MAX(received_at) AS t FROM events'),
     env.DB.prepare("SELECT name FROM office_meta WHERE id = 'office'"),
+    env.DB.prepare('SELECT id, agent_id, title, url, kind, created_at FROM artifacts ORDER BY created_at DESC'),
   ]);
   const pName = Object.fromEntries(projects.results.map((p) => [p.id, p.name]));
   const subsBy = {}, confBy = {};
@@ -52,7 +53,8 @@ export async function buildOffice(env, now = Date.now()) {
       o.kind = a.kind === 'human' ? 'human' : 'ai';
       if (a.is_boss) o.isBoss = true;
       if (a.seat != null) o.seat = a.seat;
-      Object.assign(o, { status, currentTask, project: a.project ?? null, lastActive: a.last_active ?? null, tasks: tasksBy[a.id] || [] });
+      const arts = (artifacts.results || []).filter((x) => x.agent_id === a.id).slice(0, 40).map((x) => ({ id: x.id, title: x.title, url: x.url, kind: x.kind, createdAt: x.created_at }));
+      Object.assign(o, { status, currentTask, project: a.project ?? null, lastActive: a.last_active ?? null, tasks: tasksBy[a.id] || [], artifacts: arts });
       return o;
     }),
   };

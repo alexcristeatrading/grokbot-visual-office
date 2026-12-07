@@ -12,6 +12,22 @@ import { requireAccess, agentFromBearer } from './auth.js';
 import { postEvent } from './events.js';
 import { buildOffice } from './office.js';
 import { listAnswers, postAnswer, postAck, retryDeliveries } from './answers.js';
+import { listMessages, postMessage, sayFromAgent, retryMessages } from './messages.js';
+
+/* On staging only, a valid agent bearer token may call the dashboard POSTs (used for verified end-to-end tests). Production always requires Access. */
+async function requireAccessOrStagingToken(env, req) {
+  const auth = req.headers.get('authorization');
+  if (env.ENVIRONMENT === 'staging' && auth) {
+    const ids = (await env.DB.prepare('SELECT id, name FROM agents').all()).results;
+    try {
+      const agentId = await agentFromBearer(env, req, ids.map((r) => r.id));
+      const name = (ids.find((r) => r.id === agentId) || {}).name;
+      return { email: null, serviceToken: 'token:' + agentId, agentId, agentName: name };
+    } catch (e) { /* fall through to Access */ }
+  }
+  return requireAccess(env, req);
+}
+
 
 async function health(env) {
   const [agents, del, last] = await env.DB.batch([
@@ -36,9 +52,18 @@ async function route(req, env, ctx) {
     return json(await buildOffice(env));
   }
   if (p === '/api/answers') {
-    const who = await requireAccess(env, req);
+    const who = await requireAccessOrStagingToken(env, req);
     if (m === 'GET') return listAnswers(env);
     if (m === 'POST') return postAnswer(req, env, ctx, who.email || who.serviceToken || (who.dev ? 'dev' : null));
+    throw new HttpError(405, 'Metodo non consentito');
+  }
+  if (p === '/api/messages') {
+    if (m === 'GET') { await requireAccessOrStagingToken(env, req); return listMessages(env); }
+    if (m === 'POST') {
+      if (req.headers.get('authorization')) return sayFromAgent(req, env, ctx);
+      const who = await requireAccessOrStagingToken(env, req);
+      return postMessage(req, env, ctx, who);
+    }
     throw new HttpError(405, 'Metodo non consentito');
   }
   if (p === '/api/events') { if (m !== 'POST') throw new HttpError(405, 'Metodo non consentito'); return postEvent(req, env); }
@@ -64,6 +89,9 @@ export default {
     }
   },
   async scheduled(event, env, ctx) {
-    ctx.waitUntil(retryDeliveries(env).then((r) => console.log('retryDeliveries', JSON.stringify(r))));
+    ctx.waitUntil(Promise.all([
+      retryDeliveries(env).then((r) => console.log('retryDeliveries', JSON.stringify(r))),
+      retryMessages(env).then((r) => console.log('retryMessages', JSON.stringify(r))),
+    ]));
   },
 };

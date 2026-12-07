@@ -1,5 +1,5 @@
 /* Grokbot Visual Office UI: top bar, side panel (正在做 / 已完成 / 待你确认), toast. Plain DOM, all text escaped.
- * Modified for My AI Company (2026-12-07): sync-failure badge in the top bar, `it` date/lang handling, language button shows the next language. */
+ * Modified for My AI Company (2026-12-07): sync-failure badge, Italian dates/lang, Documenti tab for agent artifacts. */
 (function (PO) {
   var $ = function (id) { return document.getElementById(id); };
   var esc = function (s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); };
@@ -65,19 +65,30 @@
       var av = $('p-av'), cx = av.getContext('2d'); cx.imageSmoothingEnabled = false;
       app.theme.drawCharacter(cx, 12, 30, { kind: a.kind, color: a.color, pose: 'stand', act: a.pending ? 'hand' : '', frame: 0, t: 0, style: ch ? ch.style : 0, hair: ch ? ch.hair : 0, boss: a.isBoss });
     }
-    var now = [], done = [], conf = [], ans = [], cls = [], R = app.replies;
-    agents.forEach(function (a) { a.tasks.forEach(function (x) {
+    var now = [], done = [], conf = [], ans = [], cls = [], docs = [], R = app.replies;
+    agents.forEach(function (a) {
+      (a.artifacts || []).forEach(function (x) { docs.push([a, x]); });
+      a.tasks.forEach(function (x) {
       if (x.status === 'running' || x.status === 'stuck' || x.status === 'queued') now.push([a, x]); else if (x.status === 'done') done.push([a, x]);
       (x.confirms || []).forEach(function (c) { if (c.closed) cls.push([a, x, c]); else if (c.status === 'pending') conf.push([a, x, c]); else if (c.status === 'answered' && c.baseStatus === 'pending') ans.push([a, x, c]); }); }); });
     var ord = { stuck: 0, running: 1, queued: 2 }, ts = function (v) { return v ? Date.parse(v) : 0; };
     now.sort(function (p, q) { return ord[p[1].status] - ord[q[1].status] || ts(q[1].updatedAt) - ts(p[1].updatedAt); });
     done.sort(function (p, q) { return ts(q[1].doneAt || q[1].updatedAt) - ts(p[1].doneAt || p[1].updatedAt); });
+    docs.sort(function (p, q) { return ts(q[1].createdAt) - ts(p[1].createdAt); });
     var tab = UI.state.tab || (conf.length && !team ? 'conf' : 'now'); UI.state.tab = tab;
-    $('p-tabs').innerHTML = [['now', t('now'), now.length], ['done', t('done'), done.length], ['conf', t('confirm'), conf.length]].map(function (k) {
+    $('p-tabs').innerHTML = [['now', t('now'), now.length], ['done', t('done'), done.length], ['conf', t('confirm'), conf.length], ['docs', t('docs'), docs.length]].map(function (k) {
       return '<button data-tab="' + k[0] + '" class="' + (tab === k[0] ? 'on' : '') + '">' + esc(k[1]) + '<i class="' + (k[0] === 'conf' && k[2] ? 'red' : '') + '">' + k[2] + '</i></button>'; }).join('');
     var h = '';
     if (tab === 'now') h = now.length ? now.map(function (p) { return taskItem(p[0], p[1], team); }).join('') : '<div class="emp">' + esc(t('nothingNow')) + '</div>';
     else if (tab === 'done') h = done.length ? done.slice(0, UI.state.more).map(function (p) { return taskItem(p[0], p[1], team); }).join('') + (done.length > UI.state.more ? '<button class="more">' + esc(t('more', { n: Math.min(30, done.length - UI.state.more) })) + '</button>' : '') : '<div class="emp">' + esc(t('nothingDone')) + '</div>';
+    else if (tab === 'docs') {
+      h = docs.length ? docs.map(function (p) {
+        var x = p[1], href = esc(x.url || ''), safe = /^(https?:|\/)/i.test(x.url || '') ? href : '';
+        return '<div class="it doc">' + (team ? '<span class="agt" style="--c:' + esc(p[0].color || '#89a') + '">' + esc(p[0].name) + '</span>' : '') +
+          (safe ? '<a class="tn" href="' + safe + '" target="_blank" rel="noopener noreferrer">' + esc(x.title || x.url) + '</a>' : '<div class="tn">' + esc(x.title || '') + '</div>') +
+          '<div class="meta">' + esc([x.kind, x.createdAt ? fmt(x.createdAt) : ''].filter(Boolean).join(' · ')) + '</div></div>';
+      }).join('') : '<div class="emp">' + esc(t('nothingDocs')) + '</div>';
+    }
     else {
       var qItem = function (p, i, list, pre) { var same = i > 0 && list[i - 1][1] === p[1], c = p[2], r = c.reply;
         return (same ? '' : (i ? '</div>' : '') + '<div class="it q">' + (team ? '<span class="agt" style="--c:' + esc(p[0].color || '#89a') + '">' + esc(p[0].name) + '</span>' : '') + '<div class="tn">' + esc(p[1].title) + '</div>') +

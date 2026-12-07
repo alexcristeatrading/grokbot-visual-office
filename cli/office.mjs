@@ -9,6 +9,8 @@
  *   office idle     <agent>
  *   office ack      <agent> <confirmId> <seen|handled> [--note "..."]
  *   office health   [<agent>]
+ *   office artifact <agent> "<titolo>" <url> [--kind link|document|file|image]
+ *   office say      <agent> "testo" [--to alex|sviluppo|business|<agente>]
  *   Common: --subtasks '[{"title":"...","status":"done"}]'  --dry-run  --json
  *
  * Config (env wins over file): BRIDGE_URL, OFFICE_TOKEN (token of this agent) or OFFICE_TOKEN_<AGENT>,
@@ -20,7 +22,7 @@ import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { randomUUID } from 'node:crypto';
 
-const USAGE = readFileSync(new URL(import.meta.url), 'utf8').split('\n').slice(2, 17).map((l) => l.replace(/^ \*\s?/, '')).join('\n');
+const USAGE = readFileSync(new URL(import.meta.url), 'utf8').split('\n').slice(2, 20).map((l) => l.replace(/^ \*\s?/, '')).join('\n');
 const die = (msg, code = 1) => { process.stderr.write('office: ' + msg + '\n'); process.exit(code); };
 
 function parse(argv) {
@@ -111,6 +113,10 @@ export function buildEvent(cmd, pos, opt) {
       return ev;
     }
     case 'idle': return Object.assign(ev, { type: 'status', status: 'idle', currentTask: null });
+    case 'artifact': {
+      const [, title, url] = pos; if (!title || !url) die('uso: office artifact <agente> "titolo" <url> [--kind link]', 2);
+      return Object.assign(ev, { type: 'artifact', title, url, kind: opt.kind || 'link' });
+    }
     default: return null;
   }
 }
@@ -128,6 +134,9 @@ async function main() {
     res = await call(cfg, 'POST', '/api/ack', { confirmId, state, note: opt.note }, { dry: opt['dry-run'] });
   } else if (cmd === 'health') {
     res = await call(cfg, 'GET', '/api/health', null, { dry: opt['dry-run'] });
+  } else if (cmd === 'say') {
+    const [, text] = pos; if (!text) die('uso: office say <agente> "testo" [--to alex|sviluppo|business|<agente>]', 2);
+    res = await call(cfg, 'POST', '/api/messages', { to: opt.to || 'alex', text }, { dry: opt['dry-run'] });
   } else {
     const ev = buildEvent(cmd, pos, opt);
     if (!ev) die(`comando sconosciuto: ${cmd}\n\n${USAGE}`, 2);
@@ -135,6 +144,6 @@ async function main() {
     if (ev.confirm && !opt.json && !opt['dry-run']) { process.stdout.write(`confirmId: ${res.confirmId || ev.confirm.id}\n`); return; }
   }
   if (opt.json || cmd === 'health') process.stdout.write(JSON.stringify(res, null, 2) + '\n');
-  else if (!opt['dry-run']) process.stdout.write(res.duplicate ? 'ok (già ricevuto)\n' : 'ok\n');
+  else if (!opt['dry-run']) process.stdout.write(cmd === 'say' ? `ok (${res.status || 'sending'})\n` : (res.duplicate ? 'ok (già ricevuto)\n' : 'ok\n'));
 }
 main().catch((e) => die(e.stack || e.message));

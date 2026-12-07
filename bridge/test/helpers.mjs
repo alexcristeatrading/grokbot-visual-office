@@ -28,6 +28,7 @@ export async function mockWebhook() {
     let body = ''; req.on('data', (c) => (body += c)); req.on('end', () => {
       let j = null; try { j = JSON.parse(body); } catch {}
       calls.push({ path: req.url, headers: req.headers, body: j, at: Date.now() });
+      res.setHeader('Connection', 'close');
       if (failCount[req.url] > 0) { failCount[req.url]--; res.writeHead(500); res.end('fail'); return; }
       res.writeHead(200, { 'content-type': 'application/json' }); res.end('{"ok":true}');
     });
@@ -67,6 +68,19 @@ export function cli(base, agent, args, token = tokenOf(agent)) {
       env: { ...process.env, BRIDGE_URL: base, OFFICE_TOKEN: token, OFFICE_CONFIG: '/nonexistent' }, stdio: 'pipe' }).toString();
     return { code: 0, out };
   } catch (e) { return { code: e.status, out: String(e.stdout || ''), err: String(e.stderr || '') }; }
+}
+
+/* Non-blocking: use this when the command makes the Worker call the in-process mock webhook (execFileSync would deadlock the event loop). */
+export function cliAsync(base, agent, args, token = tokenOf(agent)) {
+  return new Promise((resolve) => {
+    const child = spawn('node', [join(ROOT, 'cli', 'office.mjs'), ...args], {
+      env: { ...process.env, BRIDGE_URL: base, OFFICE_TOKEN: token, OFFICE_CONFIG: '/nonexistent' }, stdio: ['ignore', 'pipe', 'pipe'],
+    });
+    let out = '', err = '';
+    child.stdout.on('data', (d) => { out += d; });
+    child.stderr.on('data', (d) => { err += d; });
+    child.on('close', (code) => resolve({ code, out, err }));
+  });
 }
 
 export const sleep = (ms) => new Promise((r) => setTimeout(r, ms));

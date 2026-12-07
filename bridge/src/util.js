@@ -1,7 +1,7 @@
 export const AGENT_STATUSES = ['working', 'idle', 'stuck', 'waiting_approval', 'offline', 'done'];
 export const TASK_STATUSES = ['running', 'done', 'queued', 'stuck', 'cancelled', 'archived'];
 export const SUBTASK_STATUSES = ['todo', 'running', 'done', 'stuck'];
-export const EVENT_TYPES = ['status', 'task', 'progress', 'confirm', 'done', 'error'];
+export const EVENT_TYPES = ['status', 'task', 'progress', 'confirm', 'done', 'error', 'artifact'];
 export const ID_RE = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,99}$/;
 
 export class HttpError extends Error {

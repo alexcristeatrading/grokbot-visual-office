@@ -18,7 +18,7 @@
     "staging": {
       "name": "my-ai-company-office-staging",
       "workers_dev": true,
-      "vars": { "ENVIRONMENT": "staging", "APP_VERSION": "0.1.0", "OFFICE_NAME": "Ufficio del Socio Supremo Alex (staging)", "STALE_HOURS": "2",
+      "vars": { "ENVIRONMENT": "staging", "APP_VERSION": "0.1.0", "OFFICE_NAME": "Ufficio del Socio Supremo Alex (staging)", "STALE_HOURS": "2", "WEBHOOK_URL": "https://api2.cursor.sh/automations/webhook/d06d8662-d369-59e0-824c-d3b2b392a584",
                 "ACCESS_TEAM_DOMAIN": "https://patient-glitter-15fc.cloudflareaccess.com", "ACCESS_AUD": "c67bae60dceabe8f66da49f390e157d90dfa3b51d0596de49816d5537b8d3aa9" },
       "d1_databases": [
         { "binding": "DB", "database_name": "my-ai-company-staging", "database_id": "9ccdbe1b-cb75-4a47-9e6b-0e5755f7a0a9", "migrations_dir": "migrations" }
@@ -27,7 +27,7 @@
     "production": {
       "name": "my-ai-company-office",
       "workers_dev": true,
-      "vars": { "ENVIRONMENT": "production", "APP_VERSION": "0.1.0", "OFFICE_NAME": "Ufficio del Socio Supremo Alex", "STALE_HOURS": "2",
+      "vars": { "ENVIRONMENT": "production", "APP_VERSION": "0.1.0", "OFFICE_NAME": "Ufficio del Socio Supremo Alex", "STALE_HOURS": "2", "WEBHOOK_URL": "https://api2.cursor.sh/automations/webhook/d06d8662-d369-59e0-824c-d3b2b392a584",
                 "ACCESS_TEAM_DOMAIN": "https://patient-glitter-15fc.cloudflareaccess.com", "ACCESS_AUD": "d97a9e47a6a8d6a7839c24994946faa6d11da7d8aecd1bcafe858ea7fae00461" },
       "d1_databases": [
         { "binding": "DB", "database_name": "my-ai-company-prod", "database_id": "ccaec57d-acae-4c84-bcd7-704f1968d631", "migrations_dir": "migrations" }

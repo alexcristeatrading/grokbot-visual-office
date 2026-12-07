@@ -75,7 +75,7 @@ export async function postAck(req, env) {
 
 /* ---- delivery to the agent's webhook (secret WEBHOOK_<AGENT>, optional WEBHOOK_AUTH_<AGENT> bearer) ---- */
 async function loadForDelivery(env, confirmId) {
-  return env.DB.prepare(`SELECT a.*, c.question, c.task_id, c.agent_id, t.title AS task_title, g.webhook_secret_name
+  return env.DB.prepare(`SELECT a.*, c.question, c.task_id, c.agent_id, t.title AS task_title, g.name AS agent_name, g.webhook_secret_name
     FROM answers a JOIN confirms c ON c.id = a.confirm_id JOIN tasks t ON t.id = c.task_id JOIN agents g ON g.id = c.agent_id
     WHERE a.confirm_id = ?`).bind(confirmId).first();
 }
@@ -83,9 +83,15 @@ async function loadForDelivery(env, confirmId) {
 export function deliveryPayload(r, base) {
   const decision = r.decision, note = noteOf(r.text);
   const word = decision === 'approve' ? 'APPROVATA' : decision === 'reject' ? 'RIFIUTATA' : 'COMMENTO';
+  const answer = word === 'COMMENTO' ? r.text : word;
   return {
-    type: 'office.answer', confirmId: r.confirm_id, agentId: r.agent_id, taskId: r.task_id, task: r.task_title,
-    question: r.question, decision, text: r.text, note, answeredAt: r.answered_at, answeredBy: r.answered_by || null,
+    type: 'office.answer',
+    agentId: r.agent_id, agentName: r.agent_name || r.agent_id,
+    taskId: r.task_id, task: r.task_title,
+    confirmId: r.confirm_id, answerId: r.confirm_id,
+    question: r.question, questionText: r.question,
+    decision, answer, text: r.text, comment: note, note,
+    timestamp: r.answered_at, answeredAt: r.answered_at, answeredBy: r.answered_by || null,
     ackUrl: base ? base + '/api/ack' : null,
     message: `Risposta di Alex alla tua richiesta ${r.confirm_id} (task ${r.task_id} «${r.task_title}»): ${word}.` +
       (decision === 'comment' ? ` Testo: ${r.text}` : note ? ` Nota: ${note}` : '') +
@@ -93,16 +99,24 @@ export function deliveryPayload(r, base) {
   };
 }
 
+/* Shared routine webhook (WEBHOOK_URL + WEBHOOK_SECRET), with optional per-agent WEBHOOK_<AGENT> / WEBHOOK_AUTH_<AGENT> override. */
+export function webhookTarget(env, agentId, webhookSecretName) {
+  const agentKey = webhookSecretName || envKey('WEBHOOK_', agentId);
+  const url = env[agentKey] || env.WEBHOOK_URL || null;
+  const auth = env[envKey('WEBHOOK_AUTH_', agentId)] || env.WEBHOOK_SECRET || null;
+  const label = env[agentKey] ? agentKey : (env.WEBHOOK_URL ? 'WEBHOOK_URL' : agentKey);
+  return { url, auth, label };
+}
+
 /* one attempt; returns true when delivered (or no longer needs delivery) */
 export async function deliverOnce(env, confirmId, base, { markFailed }) {
   const r = await loadForDelivery(env, confirmId);
   if (!r || r.delivered_at || r.state === 'seen' || r.state === 'handled') return true;
-  const agentKey = r.webhook_secret_name || envKey('WEBHOOK_', r.agent_id);
-  const url = env[agentKey], auth = env[envKey('WEBHOOK_AUTH_', r.agent_id)];
+  const { url, auth, label } = webhookTarget(env, r.agent_id, r.webhook_secret_name);
   const now = new Date().toISOString();
   let err = null;
-  if (!url) err = `${agentKey} non configurato`;
-  else if (env.ENVIRONMENT !== 'development' && !/^https:\/\//i.test(url)) err = `${agentKey} deve essere https`;
+  if (!url) err = `${label} non configurato`;
+  else if (env.ENVIRONMENT !== 'development' && !/^https:\/\//i.test(url)) err = `${label} deve essere https`;
   else {
     try {
       const ac = new AbortController(), tm = setTimeout(() => ac.abort(), 10000);

@@ -4,10 +4,13 @@
 // refused, the team domain is taken from the Access login redirect after the app is created).
 // Usage: node scripts/setup-access.mjs <staging|production> <worker-hostname> [email]
 // Creates: 1 self-hosted app on the whole hostname (allow only <email>) and bypass apps for
-// /api/events, /api/ack, /api/health (the Worker checks the agent bearer token itself).
+// /api/events, /api/ack, /api/health, /api/messages (the Worker checks the agent bearer token itself).
+// Staging also bypasses /api/answers so end-to-end tests can post Approva/Rifiuta with a bearer token.
 // Idempotent. Prints ACCESS_TEAM_DOMAIN and ACCESS_AUD, no secrets.
-const [env, host, email = 'alexcristeatrading@icloud.com'] = process.argv.slice(2);
-if (!env || !host) { console.error('uso: node scripts/setup-access.mjs <staging|production> <hostname> [email]'); process.exit(2); }
+const DEFAULT_EMAILS = ['alexcristeatrading@icloud.com', 'senseialexplaystation@gmail.com'];
+const [env, host, ...extra] = process.argv.slice(2);
+const emails = extra.length ? extra : DEFAULT_EMAILS;
+if (!env || !host) { console.error('uso: node scripts/setup-access.mjs <staging|production> <hostname> [email ...]'); process.exit(2); }
 const ACC = process.env.CLOUDFLARE_ACCOUNT_ID || 'f4fe459d114e11aa6c58a36d6ad0d11d', TOKEN = process.env.CLOUDFLARE_API_TOKEN;
 async function api(method, path, body) {
   const r = await fetch(`https://api.cloudflare.com/client/v4/accounts/${ACC}${path}`, {
@@ -45,9 +48,28 @@ function bodyFor(name, domain, policies) {
   };
 }
 
+async function syncPolicies(app, policies) {
+  const listed = await api('GET', `/access/apps/${app.id}/policies`);
+  if (!listed.ok) fail('GET policies ' + app.name, listed);
+  const have = listed.result || [];
+  for (const pol of policies) {
+    const ex = have.find((p) => p.name === pol.name) || (have.length === 1 && have[0]);
+    if (ex) {
+      const u = await api('PUT', `/access/apps/${app.id}/policies/${ex.id}`, { ...pol, precedence: ex.precedence || pol.precedence || 1 });
+      if (!u.ok) fail('PUT policy ' + pol.name, u);
+      console.log('updated policy:', app.name, pol.name);
+    } else {
+      const c = await api('POST', `/access/apps/${app.id}/policies`, pol);
+      if (!c.ok) fail('POST policy ' + pol.name, c);
+      console.log('added policy:', app.name, pol.name);
+    }
+  }
+  return app;
+}
+
 async function ensure(name, domain, policies) {
   const ex = apps.find((a) => a.name === name || a.domain === domain || (a.destinations || []).some((d) => d.uri === domain));
-  if (ex) { console.log('exists:', name, ex.id); return ex; }
+  if (ex) { console.log('exists:', name, ex.id); await syncPolicies(ex, policies); return ex; }
   let r = await api('POST', '/access/apps', bodyFor(name, domain, policies));
   if (!r.ok) {
     // retry without embedded policies, then attach them (some accounts reject inline policies)
@@ -63,12 +85,17 @@ async function ensure(name, domain, policies) {
   return r.result;
 }
 
-const allow = [{ name: 'Solo Alex', decision: 'allow', include: [{ email: { email } }], precedence: 1 }];
+const allow = [{ name: 'Solo Alex', decision: 'allow', include: emails.map((email) => ({ email: { email } })), precedence: 1 }];
 const bypass = [{ name: 'Bearer token (controllato dal Worker)', decision: 'bypass', include: [{ everyone: {} }], precedence: 1 }];
 const main = await ensure(label, host, allow);
-for (const p of ['/api/events', '/api/ack', '/api/health']) {
+for (const p of ['/api/events', '/api/ack', '/api/health', '/api/messages']) {
   await ensure(`${label} bypass ${p}`, host + p, bypass);
 }
+// Staging only: agent bearer tokens may call /api/answers for verified end-to-end tests. Production stays Access-only.
+if (env === 'staging') {
+  await ensure(`${label} bypass /api/answers`, host + '/api/answers', bypass);
+}
+
 
 async function teamFromRedirect() {
   const url = 'https://' + host + '/';

@@ -2,7 +2,7 @@
 // confirm -> /api/answers -> webhook delivery (mock) -> /api/ack; retries + cron; dedup; ordering; audit log.
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
-import { startBridge, mockWebhook, cli, d1, tokenOf, validateOffice, until, AGENTS } from './helpers.mjs';
+import { startBridge, mockWebhook, cli, cliAsync, d1, tokenOf, validateOffice, until, AGENTS } from './helpers.mjs';
 
 let B, W;
 const office = async () => { const r = await fetch(B.base + '/office.json'); assert.equal(r.status, 200); const j = await r.json(); assert.ok(validateOffice(j), JSON.stringify(validateOffice.errors)); return j; };
@@ -12,7 +12,7 @@ const answers = async () => (await (await fetch(B.base + '/api/answers')).json()
 
 before(async () => {
   W = await mockWebhook();
-  B = await startBridge({ vars: { WEBHOOK_DEVELOPER: W.url('/hook/developer'), WEBHOOK_INSPECTOR: W.url('/hook/inspector'), WEBHOOK_AUTH_DEVELOPER: 'hook-secret-dev' } });
+  B = await startBridge({ vars: { WEBHOOK_DEVELOPER: W.url('/hook/developer'), WEBHOOK_INSPECTOR: W.url('/hook/inspector'), WEBHOOK_DIRECTOR: W.url('/hook/director'), WEBHOOK_AUTH_DEVELOPER: 'hook-secret-dev' } });
 });
 after(async () => { B && B.stop(); W && await W.close(); });
 
@@ -156,4 +156,42 @@ test('health and static assets', async () => {
   assert.equal((await fetch(B.base + '/LICENSE')).status, 200);
   assert.equal((await fetch(B.base + '/sample-data.json')).status, 404, 'fictional sample data is not deployed');
   assert.equal((await fetch(B.base + '/api/nope')).status, 404);
+});
+
+test('CLI artifact appears in office.json; empty list stays empty until reported', async () => {
+  assert.deepEqual(agent(await office(), 'marketing').artifacts, []);
+  const r = cli(B.base, 'marketing', ['artifact', 'marketing', 'Analisi competitor', 'https://example.com/competitor', '--kind', 'document']);
+  assert.equal(r.code, 0, r.err || r.out);
+  const a = agent(await office(), 'marketing');
+  assert.equal(a.artifacts.length, 1);
+  assert.equal(a.artifacts[0].title, 'Analisi competitor');
+  assert.equal(a.artifacts[0].url, 'https://example.com/competitor');
+  assert.equal(a.artifacts[0].kind, 'document');
+  assert.equal((await post('/api/events', { eventId: 'art-bad', agentId: 'marketing', type: 'artifact', title: 'x', url: 'ftp://nope' }, tokenOf('marketing'))).status, 400);
+});
+
+test('chat: Alex -> group is delivered; agent say appears in the list', async () => {
+  const r = await post('/api/messages', { to: 'sviluppo', text: 'Ciao squadra, aggiornatemi sullo stato', as: 'alex' }, tokenOf('director'));
+  assert.equal(r.status, 200, await r.clone().text());
+  const sent = await r.json();
+  assert.equal(sent.status, 'sent');
+  const hook = await until(() => W.calls.find((c) => c.body && c.body.type === 'office.message' && c.body.messageId === sent.id));
+  assert.ok(hook, 'shared/per-agent webhook should receive the message');
+  assert.equal(hook.body.target, 'sviluppo');
+  assert.equal(hook.body.targetType, 'group');
+  assert.equal(hook.body.fromId, 'alex');
+
+  const say = await cliAsync(B.base, 'developer', ['say', 'developer', 'PR pronta per Inspector', '--to', 'alex', '--json']);
+  assert.equal(say.code, 0, say.err || say.out);
+  const sj = JSON.parse(say.out);
+  assert.equal(sj.status, 'sent', say.out);
+  assert.equal(W.calls.filter((c) => c.body && c.body.type === 'office.message' && c.body.fromId === 'developer').length, 0, 'office say must not hit the routine webhook');
+
+  const list = await (await fetch(B.base + '/api/messages')).json();
+  assert.ok(list.groups.some((g) => g.id === 'sviluppo' && g.name === 'Sviluppo Trading Journal'));
+  assert.ok(list.groups.some((g) => g.id === 'business' && g.name === 'Business e Lancio'));
+  const alexMsg = list.items.find((m) => m.id === sent.id);
+  assert.equal(alexMsg.fromId, 'alex'); assert.equal(alexMsg.toId, 'sviluppo'); assert.equal(alexMsg.status, 'sent');
+  const reply = list.items.find((m) => m.fromId === 'developer' && m.text === 'PR pronta per Inspector');
+  assert.ok(reply); assert.equal(reply.toId, 'alex'); assert.equal(reply.status, 'sent');
 });

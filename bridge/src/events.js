@@ -94,6 +94,18 @@ export async function postEvent(req, env) {
     confirm = { id: cid, question, options, exists: !!prev };
   }
 
+  let artifact = null;
+  if (type === 'artifact') {
+    const ar = b.artifact || {};
+    const title = str(ar.title || b.title, 'artifact.title', 200, { required: true });
+    const url = str(ar.url || b.url, 'artifact.url', 2000, { required: true });
+    if (!/^https?:\/\//i.test(url)) throw new HttpError(400, 'artifact.url deve essere http(s)');
+    if (env.ENVIRONMENT !== 'development' && !/^https:\/\//i.test(url)) throw new HttpError(400, 'artifact.url deve essere https');
+    const kind = str(ar.kind || b.kind, 'artifact.kind', 40) || 'link';
+    const aid = id(ar.id || b.artifactId, 'artifact.id') || ('art-' + crypto.randomUUID().slice(0, 10));
+    artifact = { id: aid, title, url, kind };
+  }
+
   // ---- agent fields (defaults by event type)
   if (status === undefined) {
     status = { done: 'idle', error: 'stuck', confirm: 'waiting_approval' }[type];
@@ -127,6 +139,10 @@ export async function postEvent(req, env) {
     stmts.push(env.DB.prepare('INSERT INTO confirms (id, task_id, agent_id, question, options_json, status, created_at) VALUES (?, ?, ?, ?, ?, \'pending\', ?)')
       .bind(confirm.id, taskId, agentId, confirm.question, JSON.stringify(confirm.options), at));
   }
+  if (artifact && !staleAgent) {
+    stmts.push(env.DB.prepare(`INSERT INTO artifacts (id, agent_id, title, url, kind, created_at) VALUES (?, ?, ?, ?, ?, ?)
+      ON CONFLICT(id) DO UPDATE SET title=excluded.title, url=excluded.url, kind=excluded.kind`).bind(artifact.id, agentId, artifact.title, artifact.url, artifact.kind, at));
+  }
   if (!staleAgent) {
     applied.agent = true;
     stmts.push(env.DB.prepare(`UPDATE agents SET status = COALESCE(?2, status), current_task = CASE WHEN ?3 = 1 THEN ?4 ELSE current_task END,
@@ -142,5 +158,5 @@ export async function postEvent(req, env) {
     if (/UNIQUE constraint failed: events\.event_id/i.test(String(e && e.message))) return json({ ok: true, eventId, duplicate: true });
     throw e;
   }
-  return json({ ok: true, eventId, applied, stale: { agent: staleAgent, task: staleTask }, confirmId: confirm ? confirm.id : undefined });
+  return json({ ok: true, eventId, applied, stale: { agent: staleAgent, task: staleTask }, confirmId: confirm ? confirm.id : undefined, artifactId: artifact ? artifact.id : undefined });
 }

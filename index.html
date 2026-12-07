@@ -8,6 +8,7 @@
 <link rel="icon" href="data:,">
 <link rel="stylesheet" href="styles.css">
 <link rel="stylesheet" href="host/office-host.css">
+<link rel="stylesheet" href="host/office-chat.css">
 </head>
 <body>
 <header id="top">
@@ -27,6 +28,7 @@
   data: '/office.json', refreshSec: 15, lang: 'it', langs: ['it', 'en'],
   sample: 'host/empty-office.json',   /* never fall back to the fictional sample-data.json */
   replies: { type: 'http', post: '/api/answers', list: '/api/answers' },
+  messages: { post: '/api/messages', list: '/api/messages' },
   links: [{ href: '/office.json', label: 'JSON' }]
 };</script>
 <script src="src/i18n.js"></script>
@@ -38,6 +40,7 @@
 <script src="src/replies.js"></script>
 <script src="host/office-host.js"></script>
 <script src="src/ui.js"></script>
+<script src="host/office-chat.js"></script>
 <script src="src/demo.js"></script>
 <script src="src/main.js"></script>
 </body>

@@ -47,4 +47,8 @@ test('not development + Access not configured -> fail closed (503), agents still
   const r = await fetch(B.base + '/api/events', { method: 'POST', headers: { 'content-type': 'application/json', authorization: 'Bearer ' + tokenOf('developer') }, body: JSON.stringify({ eventId: 'acc-1', agentId: 'developer', type: 'status', status: 'idle' }) });
   assert.equal(r.status, 200);
   assert.equal((await fetch(B.base + '/api/health', { headers: { authorization: 'Bearer ' + tokenOf('developer') } })).status, 200);
+  // staging only: a valid agent token may call dashboard POSTs (used for verified end-to-end tests)
+  assert.equal((await fetch(B.base + '/api/answers', { headers: { authorization: 'Bearer ' + tokenOf('director') } })).status, 200);
+  assert.equal((await fetch(B.base + '/api/messages', { headers: { authorization: 'Bearer ' + tokenOf('director') } })).status, 200);
+  assert.equal((await fetch(B.base + '/api/messages')).status, 503);
 });
