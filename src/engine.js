@@ -203,14 +203,21 @@
   E._selDiamond = function (b, x, y) { var col = '#ffcf4a', TWh = this.th.tile.w / 2, THh = this.th.tile.h / 2;
     var h = this.th.helpers; h.line(b, x, y - 1, x + TWh + 1, y + THh, col); h.line(b, x + TWh + 1, y + THh, x, y + 2 * THh + 1, col); h.line(b, x, y + 2 * THh + 1, x - TWh - 1, y + THh, col); h.line(b, x - TWh - 1, y + THh, x, y - 1, col); };
 
-  /* name tags at full resolution, de-cluttered */
+  /* name tags at full resolution, de-cluttered (My AI Company 2026-12-07: no overlaps, never under the rooms bar / top bar).
+   * 1) legacy placement (unchanged): kept as-is when it has no overlap and is inside the visible area, so views that were
+   *    already fine (desktop, Friend Office) look exactly the same;
+   * 2) otherwise a layout pass moves the fewest labels: kept labels stay where they are, the others are moved to the nearest
+   *    free spot inside the visible area (below the rooms bar, above bottom sheets, inside side panels), with a thin leader
+   *    line back to the bot when a label is moved away from it. A bot's own name tag may be nudged around its bot. */
   E._labels = function (x, cx, cy) {
-    var P = this.cam.P, dpr = this.dpr, scale = P / dpr, self = this, placed = [], i18n = PO.i18n;
+    var P = this.cam.P, dpr = this.dpr, self = this, i18n = PO.i18n;
     var fs = Math.round(11 * dpr), fs2 = Math.round(10 * dpr), showTask = true;   // always show what each bot is doing (de-cluttered below)
     var cs = Object.values(this.chars).filter(function (c) { return c.wx != null; });
     var pri = function (c) { return (self.sel && self.sel.id === c.id ? 100 : 0) + (c.home.boss ? 50 : 0) + (c.hand ? 20 : 0) + (c.mode === 'work' || c.mode === 'stuck' ? 10 : 0); };
     cs.sort(function (a, b) { return pri(b) - pri(a); });
     x.textBaseline = 'middle';
+    var gap = 2 * dpr, placed = [], items = [];
+    var hits = function (sx, sy, w, h, list, g) { return list.some(function (r) { return sx < r[0] + r[2] + g && sx + w + g > r[0] && sy < r[1] + r[3] + g && sy + h + g > r[1]; }); };
     cs.forEach(function (c) {
       var a = c.a, selected = self.sel && self.sel.id === c.id;
       var lines = [a.name + (c.hand ? '  ❗' + a.pending : '')];
@@ -220,8 +227,9 @@
       x.font = '600 ' + fs + 'px system-ui,"PingFang SC","Noto Sans CJK SC","Microsoft YaHei",sans-serif';
       var w1 = x.measureText(lines[0]).width; x.font = fs2 + 'px system-ui,"PingFang SC","Noto Sans CJK SC",sans-serif'; var w2 = lines[1] ? x.measureText(lines[1]).width : 0;
       var pad = 5 * dpr, w = Math.max(w1 + 10 * dpr, w2) + pad * 2, h = (lines.length > 1 ? 30 : 17) * dpr;
-      var sx = Math.round((c.wx - cx) * P - w / 2), sy = Math.round((c.top - cy - (c.hand ? 16 : 3)) * P - h);
-      var tries = 0, ov = function () { return placed.some(function (r) { return sx < r[0] + r[2] && sx + w > r[0] && sy < r[1] + r[3] && sy + h > r[1]; }); };
+      var ax = Math.round((c.wx - cx) * P - w / 2), ay = Math.round((c.top - cy - (c.hand ? 16 : 3)) * P - h);
+      /* legacy de-clutter (original behaviour) */
+      var sx = ax, sy = ay, tries = 0, ov = function () { return hits(sx, sy, w, h, placed, 0); };
       while (ov() && tries < 3) { sy -= h * 0.55; tries++; }
       if (ov() && !selected && c.mode !== 'unplugged') { lines = [lines[0]]; h = 17 * dpr; }
       /* never hide a bot: if still crowded, keep the name tag (nudged sideways) instead of dropping it */
@@ -230,6 +238,26 @@
         for (var ci = 0; ci < cand.length && ov(); ci++) { sx = Math.round(bx + cand[ci][0] * w); sy = Math.round(by + cand[ci][1] * h); }
         if (ov()) { sx = bx; sy = by; }
       }
+      placed.push([sx, sy, w, h]);
+      items.push({ c: c, selected: selected, lines: lines, pad: pad, w: w, h: h, ax: ax, ay: ay, sx: sx, sy: sy,
+        hx: (c.wx - cx) * P, hy: (c.top - cy - (c.hand ? 16 : 3)) * P });
+    });
+    var safe = this._labelSafe();
+    /* phones / narrow canvases only: desktop and wide tablets keep the original placement */
+    if (this.cv.getBoundingClientRect().width <= 720) layoutLabels(items, safe, gap, dpr);
+    this.labelBoxes = items.map(function (it) { return { id: it.c.id, name: it.lines[0], x: it.sx, y: it.sy, w: it.w, h: it.h, moved: !!it.moved }; });
+    this.labelSafe = safe;
+    // leader lines first (under the tags)
+    items.forEach(function (it) {
+      if (!it.moved) return;
+      var lx = Math.max(it.sx, Math.min(it.hx, it.sx + it.w)), ly = Math.max(it.sy, Math.min(it.hy, it.sy + it.h));
+      if (Math.hypot(lx - it.hx, ly - it.hy) < 6 * dpr) return;
+      x.save(); x.globalAlpha = 0.55; x.strokeStyle = '#25324a'; x.lineWidth = Math.max(1, dpr); x.setLineDash([3 * dpr, 3 * dpr]);
+      x.beginPath(); x.moveTo(lx, ly); x.lineTo(it.hx, it.hy); x.stroke(); x.restore();
+    });
+    placed = [];
+    items.forEach(function (it) {
+      var c = it.c, selected = it.selected, lines = it.lines, pad = it.pad, w = it.w, h = it.h, sx = it.sx, sy = it.sy;
       placed.push([sx, sy, w, h]);
       x.globalAlpha = 0.95; x.fillStyle = selected ? '#fffaf0' : '#ffffff'; rr(x, sx, sy, w, h, 6 * dpr); x.fill();
       x.lineWidth = Math.max(1, dpr); x.strokeStyle = selected ? '#e2b24c' : c.hand ? '#ff8a92' : 'rgba(80,110,150,.35)'; x.stroke(); x.globalAlpha = 1;
@@ -243,6 +271,81 @@
       if (!placed.some(function (r) { return tx < r[0] + r[2] && tx + tw > r[0] && ty < r[1] + r[3] && ty + 18 * dpr > r[1]; })) {
         x.fillStyle = 'rgba(247,242,255,.95)'; rr(x, tx, ty, tw, 18 * dpr, 9 * dpr); x.fill(); x.strokeStyle = '#c9b3f2'; x.stroke(); x.fillStyle = '#6a45b8'; x.fillText(txt, tx + 7 * dpr, ty + 9.5 * dpr); } }
   };
+  /* visible part of the canvas (device px): below the top bar and the rooms bar, above bottom sheets / hint, beside side panels */
+  E._labelSafe = function () {
+    var cv = this.cv.getBoundingClientRect(), dpr = this.dpr, pad = 4 * dpr;
+    var cw = this.cv.width, ch = this.cv.height, safe = { l: pad, t: pad, r: cw - pad, b: ch - pad };
+    ['top', 'rooms', 'hint', 'hq', 'goals-panel', 'panel'].forEach(function (id) {
+      var el = document.getElementById(id); if (!el) return;
+      var st = getComputedStyle(el);
+      if (st.display === 'none' || st.visibility === 'hidden' || +st.opacity === 0) return;
+      var r = el.getBoundingClientRect(); if (r.width < 2 || r.height < 2) return;
+      var l = (Math.max(r.left, cv.left) - cv.left) * dpr, t = (Math.max(r.top, cv.top) - cv.top) * dpr;
+      var rgt = (Math.min(r.right, cv.right) - cv.left) * dpr, b = (Math.min(r.bottom, cv.bottom) - cv.top) * dpr;
+      if (rgt - l < 2 || b - t < 2) return;
+      var wide = rgt - l > cw * 0.45, tall = b - t > ch * 0.45;
+      if (wide && t <= ch * 0.35 && b < ch * 0.6) safe.t = Math.max(safe.t, b + pad);                 // top bar / rooms bar
+      else if (wide && b >= ch * 0.65 && t > ch * 0.4) safe.b = Math.min(safe.b, t - pad);            // bottom sheet / hint
+      else if (tall && l > cw * 0.4) safe.r = Math.min(safe.r, l - pad);                               // right side panel
+      else if (tall && rgt < cw * 0.6) safe.l = Math.max(safe.l, rgt + pad);                           // left side panel
+    });
+    return safe;
+  };
+  function insideSafe(r, s) { return r[0] >= s.l - 0.5 && r[1] >= s.t - 0.5 && r[0] + r[2] <= s.r + 0.5 && r[1] + r[3] <= s.b + 0.5; }
+  function overlapArea(a, b, g) {
+    var w = Math.min(a[0] + a[2] + g, b[0] + b[2] + g) - Math.max(a[0], b[0]), h = Math.min(a[1] + a[3] + g, b[1] + b[3] + g) - Math.max(a[1], b[1]);
+    return w > 0 && h > 0 ? w * h : 0;
+  }
+  function layoutLabels(items, safe, gap, dpr) {
+    var n = items.length, i, j;
+    if (!n) return;
+    var leg = items.map(function (it) { return [it.sx, it.sy, it.w, it.h]; });
+    var bad = items.map(function () { return false; });
+    for (i = 0; i < n; i++) {
+      if (!insideSafe(leg[i], safe)) bad[i] = true;
+      for (j = 0; j < n; j++) if (j !== i && overlapArea(leg[i], leg[j], gap * 0.5) > 0) { bad[i] = true; }
+    }
+    if (!bad.some(Boolean)) return;                                   // legacy layout is fine: leave it untouched
+    /* choose a maximal set of labels that keep their legacy spot (fixed ones first), moving the others */
+    var order = items.map(function (_, k) { return k; }).sort(function (a, b) { return (bad[a] - bad[b]) || (a - b); });
+    var kept = [];
+    order.forEach(function (k) {
+      if (bad[k] && !insideSafe(leg[k], safe)) return;
+      if (kept.some(function (q) { return overlapArea(leg[k], q, gap * 0.5) > 0; })) return;
+      kept.push(leg[k]); items[k].keep = true;
+    });
+    var obstacles = kept.slice();
+    var step = 4 * dpr;
+    // move labels in priority order (items are already sorted by priority)
+    items.forEach(function (it) {
+      if (it.keep) { it.moved = false; return; }
+      var best = null, bestCost = Infinity, fallback = null, fallbackCost = Infinity;
+      var clampX = function (v) { return Math.max(safe.l, Math.min(safe.r - it.w, v)); };
+      var clampY = function (v) { return Math.max(safe.t, Math.min(safe.b - it.h, v)); };
+      var maxR = Math.max(safe.r - safe.l, safe.b - safe.t);
+      for (var rad = 0; rad <= maxR; rad += step) {
+        var ring = rad === 0 ? [[0, 0]] : [];
+        for (var a = 0; rad > 0 && a < 360; a += Math.max(6, 180 / Math.max(1, rad / step) / 2)) {
+          var an = a * Math.PI / 180; ring.push([Math.round(Math.cos(an) * rad / step) * step, Math.round(Math.sin(an) * rad / step) * step]);
+        }
+        for (var q = 0; q < ring.length; q++) {
+          var sx = Math.round(clampX(it.ax + ring[q][0])), sy = Math.round(clampY(it.ay + ring[q][1]));
+          var r = [sx, sy, it.w, it.h];
+          var dx = sx - it.ax, dy = sy - it.ay;
+          // prefer spots above / beside the bot over spots below it (below = on top of the bot and the room)
+          var cost = Math.hypot(dx, dy) + (dy > 0 ? dy * 0.8 : 0);
+          var ov = 0; for (var o = 0; o < obstacles.length; o++) ov += overlapArea(r, obstacles[o], gap);
+          if (ov === 0) { if (cost < bestCost) { bestCost = cost; best = r; } }
+          else { var fc = ov + cost * 20; if (fc < fallbackCost) { fallbackCost = fc; fallback = r; } }
+        }
+        if (best && rad >= bestCost + step) break;                  // no farther ring can beat the best free spot
+      }
+      var pick = best || fallback || [Math.round(clampX(it.ax)), Math.round(clampY(it.ay)), it.w, it.h];
+      it.sx = pick[0]; it.sy = pick[1];
+      it.moved = Math.abs(it.sx - it.ax) > 1 || Math.abs(it.sy - it.ay) > 1;
+      obstacles.push(pick);
+    });
+  }
   var STATUS_COL = { work: '#2fb36b', boss: '#e2b24c', boss_sleep: '#9aa6b8', meet: '#8a5cf0', stuck: '#ff7a2f', ask: '#ff3b47', idle: '#4fa3ff', sleep: '#9aa6b8', unplugged: '#b8c0cc' };
   function rr(x, a, b, w, h, r) { x.beginPath(); x.moveTo(a + r, b); x.arcTo(a + w, b, a + w, b + h, r); x.arcTo(a + w, b + h, a, b + h, r); x.arcTo(a, b + h, a, b, r); x.arcTo(a, b, a + w, b, r); x.closePath(); }
 
