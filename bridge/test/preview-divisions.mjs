@@ -1,5 +1,6 @@
 // Screenshots of the three Unified AI Office rooms (desktop + phone).
 //   node test/preview-divisions.mjs            -> local wrangler dev + Friend Office seed (layout check)
+//   node test/preview-divisions.mjs --production -> same, against production (token from ~/.config/my-ai-company/office.json; needs the temporary /api/office bypass)
 //   node test/preview-divisions.mjs --staging  -> the page from this checkout, data from the REAL staging bridge
 //      (/office.json -> staging /api/office; /api/* proxied with the staging director token read from
 //       ~/.config/my-ai-company/office.staging.json; the token stays in this process and is never printed)
@@ -9,15 +10,16 @@ import { execFileSync } from 'node:child_process';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { startBridge, BRIDGE } from './helpers.mjs';
-const staging = process.argv.includes('--staging');
+const production = process.argv.includes('--production');
+const staging = process.argv.includes('--staging') || production;   // 'staging' = remote bridge mode (staging or production)
 const OUT = '/workspace/projects/my-ai-company/preview-shots';
 mkdirSync(OUT, { recursive: true });
 const B = await startBridge();
 if (!staging) execFileSync('npx', ['wrangler', 'd1', 'execute', 'DB', '--local', '--persist-to', B.persist, '--file', join(BRIDGE, 'seeds', 'friend-office.sql')], { cwd: BRIDGE, stdio: 'pipe' });
 let SURL = null, STOK = null;
-if (staging) { const c = JSON.parse(readFileSync(join(homedir(), '.config/my-ai-company/office.staging.json'), 'utf8')); SURL = c.bridgeUrl; STOK = c.tokens.director; }
+if (staging) { const c = JSON.parse(readFileSync(join(homedir(), production ? '.config/my-ai-company/office.json' : '.config/my-ai-company/office.staging.json'), 'utf8')); SURL = c.bridgeUrl; STOK = c.tokens.director; }
 const browser = await puppeteer.launch({ executablePath: '/usr/bin/google-chrome', headless: true, args: ['--no-sandbox'] });
-const prefix = (staging ? 'unified-staging' : 'unified-local') + (process.env.SHOT_TAG ? '-' + process.env.SHOT_TAG : '');
+const prefix = (production ? 'unified-prod' : staging ? 'unified-staging' : 'unified-local') + (process.env.SHOT_TAG ? '-' + process.env.SHOT_TAG : '');
 try {
   for (const [vp, w, h, mobile] of [['desktop-1280x800', 1280, 800, false], ['phone-390x844', 390, 844, true]]) {
     for (const room of ['my', 'friend', 'hq']) {

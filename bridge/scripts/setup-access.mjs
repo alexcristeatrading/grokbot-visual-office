@@ -101,6 +101,8 @@ const main = await ensure(label, host, allow);
 for (const p of ['/api/events', '/api/ack', '/api/health', '/api/messages', '/api/ingest/*', '/api/inbox', '/api/knowledge', '/api/usage']) {
   await ensure(`${label} bypass ${p}`, host + p, bypass);
 }
+// Production: /api/office is bypassed ONLY on request (OFFICE_BYPASS=1) for a verification run, then removed again (the Worker still requires an agent token).
+if (env === 'production' && process.env.OFFICE_BYPASS === '1') await ensure(`${label} bypass /api/office`, host + '/api/office', bypass);
 // Staging only: agent bearer tokens may call /api/answers for verified end-to-end tests. Production stays Access-only.
 if (env === 'staging') {
   await ensure(`${label} bypass /api/answers`, host + '/api/answers', bypass);

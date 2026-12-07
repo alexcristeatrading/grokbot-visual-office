@@ -1,6 +1,8 @@
 # Unified AI Office — fase 1 (solo staging)
 
-Stato al 7 dicembre 2026 (Europe/Rome). La produzione (`ufficio`) non è stata toccata.
+Stato al 7 dicembre 2026 (Europe/Rome). Fase 1 pubblicata su staging e, con l'ok esplicito di Alex Sensei, anche in produzione (`ufficio`, ore 20:03–20:10).
+Backup produzione prima della migrazione: `/workspace/my-ai-company-backups/production-before-phase1-20261207-200234.sql` (chmod 600);
+bookmark Time Travel D1 prod: `0000001e-00000004-0000513a-de13e35035fa828e011709ed7d77ce37` (`wrangler d1 time-travel restore DB --env production --bookmark=...`).
 
 ## Cosa c'è
 - **Due divisioni** (`divisions`): My Office (direttore Socio Supremo, obiettivo: sviluppo del sito) e Friend Office
@@ -8,8 +10,8 @@ Stato al 7 dicembre 2026 (Europe/Rome). La produzione (`ufficio`) non è stata t
 - **Due proprietari admin** (`owners`): Alex Sensei e Alex Bodiu, stessi diritti; entrambi possono approvare le richieste di
   qualunque agente. Le email stanno solo nel database di ciascun ambiente, mai in git.
 - **Friend Office**: registrati solo Grok Bot (`ab-grokbot`), miniAlexBot (`ab-minialexbot`), AgencyBot (`ab-agencybot`)
-  (`bridge/seeds/friend-office.sql`, applicato solo su staging). Finché un agente non manda il suo primo evento è «non collegato».
-- **Token per agente**: `node bridge/scripts/friend-agents.mjs staging` crea i token in `~/.config/my-ai-company/friend-agents/`
+  (`bridge/seeds/friend-office.sql`, applicato su staging e produzione; nessuna riga di test copiata). Finché un agente non manda il suo primo evento è «non collegato».
+- **Token per agente**: `node bridge/scripts/friend-agents.mjs <staging|production>` crea i token in `~/.config/my-ai-company/friend-agents/` (`*.production.json`, `office.production.json` per produzione)
   (chmod 600) e salva in D1 solo l'hash SHA-256. Un direttore agisce solo per gli agenti della propria divisione.
 - **Bus**: `office say <agente> "testo" --to <agente|gruppo>` tra qualunque agente; `office inbox <agente>` per leggere messaggi
   e risposte alle approvazioni (serve agli agenti senza webhook). Le risposte agli agenti Friend Office non usano mai il webhook
@@ -37,3 +39,7 @@ Stato al 7 dicembre 2026 (Europe/Rome). La produzione (`ufficio`) non è stata t
    `node ~/bin/office.mjs status ab-grokbot working --task fo-1 "Obiettivi del giorno"` (da qui l'agente risulta collegato).
 5. Uso tipico: `office progress`, `office ask` (approvazione), `office inbox` (messaggi e risposte), `office ack`, `office done`,
    `office say … --to developer`, `office kb add ab-minialexbot progress "titolo" "testo"`.
+
+## Produzione
+- `/api/office` risponde solo a un token agente valido (o ad Access); in produzione il bypass Access per questo percorso esiste solo durante una verifica (`OFFICE_BYPASS=1 node scripts/setup-access.mjs production …`) e poi si toglie.
+- Screenshot: `node test/preview-divisions.mjs --production` → `preview-shots/unified-prod-*`.

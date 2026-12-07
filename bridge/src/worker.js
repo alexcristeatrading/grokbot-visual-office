@@ -55,10 +55,13 @@ async function route(req, env, ctx) {
     await requireAccess(env, req);
     return json(await buildOffice(env));
   }
-  /* Staging only: the same office.json for an agent bearer token (verified e2e checks and screenshots of the real staging data). */
-  if (p === '/api/office' && env.ENVIRONMENT === 'staging') {
+  /* The same office.json for an agent bearer token (verified checks and screenshots of the real data). Reachable without
+     Access only where an Access bypass for this path exists (staging; production only while a check is running); the Worker
+     always authenticates: a valid agent token, or Cloudflare Access. */
+  if (p === '/api/office') {
     if (m !== 'GET') throw new HttpError(405, 'Metodo non consentito');
-    await requireAccessOrStagingToken(env, req);
+    if (req.headers.get('authorization')) { const ids = (await env.DB.prepare('SELECT id FROM agents').all()).results.map((r) => r.id); await agentFromBearer(env, req, ids); }
+    else await requireAccess(env, req);
     return json(await buildOffice(env));
   }
   if (p === '/api/answers') {
