@@ -17,6 +17,7 @@ import { listAnswers, postAnswer, postAck, retryDeliveries } from './answers.js'
 import { ingestScreen, ingestTargets, ingestMap, listScreens, screenImage, activity, pruneScreens } from './screens.js';
 import { listMessages, postMessage, sayFromAgent, retryMessages } from './messages.js';
 import { inbox, postKnowledge, listKnowledge, postUsage } from './hub.js';
+import { listGoals, getGoal, createGoal, updateGoal, linkTask, proposeGoal, rejectProposal, performance, putThreshold } from './goals.js';
 
 /* On staging only, a valid agent bearer token may call the dashboard POSTs (used for verified end-to-end tests). Production always requires Access. */
 async function requireAccessOrStagingToken(env, req) {
@@ -49,7 +50,7 @@ async function health(env) {
 }
 
 async function route(req, env, ctx) {
-  const url = new URL(req.url), p = url.pathname.replace(/\/+$/, '') || '/', m = req.method;
+  const url = new URL(req.url); let p = url.pathname.replace(/\/+$/, '') || '/', m = req.method;
   if (p === '/office.json') {
     if (m !== 'GET' && m !== 'HEAD') throw new HttpError(405, 'Metodo non consentito');
     await requireAccess(env, req);
@@ -102,6 +103,34 @@ async function route(req, env, ctx) {
     } else await requireAccess(env, req);
     return health(env);
   }
+
+  /* Office Goals + Performance Center (staging first) */
+  /* Same goals API under the /api/office/ prefix: that prefix is reachable without Cloudflare Access on staging
+     (agents call it with their bearer token, as for /api/office); the Worker still authenticates every call. */
+  if (p.startsWith('/api/office/')) p = '/api' + p.slice('/api/office'.length);
+
+  if (p === '/api/goals') {
+    if (m === 'GET') return listGoals(req, env);
+    if (m === 'POST') return createGoal(req, env);
+    throw new HttpError(405, 'Metodo non consentito');
+  }
+  if (p === '/api/goal-proposals') { if (m !== 'POST') throw new HttpError(405, 'Metodo non consentito'); return proposeGoal(req, env); }
+  { const pr = /^\/api\/goal-proposals\/([A-Za-z0-9._:-]+)\/reject$/.exec(p);
+    if (pr) { if (m !== 'POST') throw new HttpError(405, 'Metodo non consentito'); return rejectProposal(req, env, pr[1]); } }
+  { const gt = /^\/api\/goals\/([A-Za-z0-9._:-]+)\/tasks(?:\/([A-Za-z0-9._:-]+))?$/.exec(p);
+    if (gt) {
+      if (m === 'POST' && !gt[2]) return linkTask(req, env, gt[1]);
+      if (m === 'DELETE' && gt[2]) return linkTask(req, env, gt[1], true, gt[2]);
+      throw new HttpError(405, 'Metodo non consentito');
+    } }
+  { const g = /^\/api\/goals\/([A-Za-z0-9._:-]+)$/.exec(p);
+    if (g) {
+      if (m === 'GET') return getGoal(req, env, g[1]);
+      if (m === 'PATCH') return updateGoal(req, env, g[1]);
+      throw new HttpError(405, 'Metodo non consentito');
+    } }
+  if (p === '/api/performance') { if (m !== 'GET') throw new HttpError(405, 'Metodo non consentito'); return performance(req, env); }
+  if (p === '/api/usage-thresholds') { if (m !== 'PUT') throw new HttpError(405, 'Metodo non consentito'); return putThreshold(req, env); }
   if (p.startsWith('/api/')) throw new HttpError(404, 'Endpoint sconosciuto');
   return env.ASSETS.fetch(req);
 }
