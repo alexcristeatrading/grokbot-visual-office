@@ -1,0 +1,19 @@
+{
+  "name": "my-ai-company-bridge",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "license": "Apache-2.0",
+  "scripts": {
+    "dev": "wrangler d1 migrations apply DB --local && wrangler dev",
+    "test": "node --test --test-concurrency=1 test/*.test.mjs",
+    "deploy:staging": "wrangler d1 migrations apply DB --env staging --remote && wrangler deploy --env staging",
+    "deploy:production": "wrangler d1 migrations apply DB --env production --remote && wrangler deploy --env production"
+  },
+  "devDependencies": {
+    "wrangler": "4.171.1",
+    "ajv": "^8.17.1",
+    "ajv-formats": "^3.0.1",
+    "puppeteer-core": "^24.0.0"
+  }
+}

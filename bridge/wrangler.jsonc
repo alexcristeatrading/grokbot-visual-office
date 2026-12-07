@@ -1,0 +1,36 @@
+// My AI Company — Visual Office Data Bridge. Top level = local development (wrangler dev, local D1).
+// Secrets (never in this file): TOKEN_<AGENT>, WEBHOOK_<AGENT>, optional WEBHOOK_AUTH_<AGENT>. See ../README_IT.md.
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "my-ai-company-office-dev",
+  "main": "src/worker.js",
+  "compatibility_date": "2025-09-01",
+  "build": { "command": "node scripts/stage-site.mjs" },
+  "assets": { "directory": "./site", "binding": "ASSETS", "run_worker_first": ["/api/*", "/office.json"] },
+  "observability": { "enabled": true },
+  "triggers": { "crons": ["*/5 * * * *"] },
+  "vars": { "ENVIRONMENT": "development", "APP_VERSION": "0.1.0", "OFFICE_NAME": "My AI Company", "STALE_HOURS": "2" },
+  "d1_databases": [
+    { "binding": "DB", "database_name": "my-ai-company-dev", "database_id": "00000000-0000-0000-0000-000000000000", "migrations_dir": "migrations" }
+  ],
+  "env": {
+    "staging": {
+      "name": "my-ai-company-office-staging",
+      "workers_dev": true,
+      "vars": { "ENVIRONMENT": "staging", "APP_VERSION": "0.1.0", "OFFICE_NAME": "My AI Company (staging)", "STALE_HOURS": "2",
+                "ACCESS_TEAM_DOMAIN": "REPLACE_WITH_TEAM_DOMAIN", "ACCESS_AUD": "REPLACE_WITH_STAGING_ACCESS_AUD" },
+      "d1_databases": [
+        { "binding": "DB", "database_name": "my-ai-company-staging", "database_id": "REPLACE_WITH_STAGING_D1_ID", "migrations_dir": "migrations" }
+      ]
+    },
+    "production": {
+      "name": "my-ai-company-office",
+      "workers_dev": true,
+      "vars": { "ENVIRONMENT": "production", "APP_VERSION": "0.1.0", "OFFICE_NAME": "My AI Company", "STALE_HOURS": "2",
+                "ACCESS_TEAM_DOMAIN": "REPLACE_WITH_TEAM_DOMAIN", "ACCESS_AUD": "REPLACE_WITH_PRODUCTION_ACCESS_AUD" },
+      "d1_databases": [
+        { "binding": "DB", "database_name": "my-ai-company-prod", "database_id": "REPLACE_WITH_PRODUCTION_D1_ID", "migrations_dir": "migrations" }
+      ]
+    }
+  }
+}

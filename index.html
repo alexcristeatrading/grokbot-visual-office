@@ -1,0 +1,44 @@
+<!doctype html>
+<!-- Modified for My AI Company (2026-12-07): Italian host page config (bridge data, refresh 15 s, Approva/Rifiuta provider). -->
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>My AI Company · Grokbot Visual Office</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="styles.css">
+<link rel="stylesheet" href="host/office-host.css">
+</head>
+<body>
+<header id="top">
+  <span id="links"></span><div class="brand"><span class="logo">◆</span><span id="title">AI 像素办公室</span></div>
+  <div id="counts"></div>
+  <div id="stamp"></div>
+  <nav>
+    <button id="b-team"></button><button id="b-refresh"></button>
+    <span class="zoom"><button id="b-out" aria-label="zoom out">−</button><button id="b-fit"></button><button id="b-in" aria-label="zoom in">+</button></span>
+    <button id="b-lang"></button>
+  </nav>
+</header>
+<main id="wrap"><canvas id="stage"></canvas><div id="hint"></div></main>
+<aside id="panel"><div id="p-head"></div><div id="p-tabs"></div><div id="p-body"></div></aside>
+<div id="toast"></div>
+<script>window.VISUAL_OFFICE_CONFIG = {
+  data: '/office.json', refreshSec: 15, lang: 'it', langs: ['it', 'en'],
+  sample: 'host/empty-office.json',   /* never fall back to the fictional sample-data.json */
+  replies: { type: 'http', post: '/api/answers', list: '/api/answers' },
+  links: [{ href: '/office.json', label: 'JSON' }]
+};</script>
+<script src="src/i18n.js"></script>
+<script src="src/iso.js"></script>
+<script src="src/data.js"></script>
+<script src="adapters/workbench.js"></script>
+<script src="themes/default.js"></script>
+<script src="src/engine.js"></script>
+<script src="src/replies.js"></script>
+<script src="host/office-host.js"></script>
+<script src="src/ui.js"></script>
+<script src="src/demo.js"></script>
+<script src="src/main.js"></script>
+</body>
+</html>

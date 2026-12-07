@@ -1,0 +1,4 @@
+/* My AI Company host styles (new file, 2026-12-07): Approva / Rifiuta buttons. */
+.rbox .rr button.apv{background:#2fb36b;color:#fff;border-color:#2fb36b}
+.rbox .rr button.rej{background:#fff;color:#a3361f;border-color:#f0a58f}
+.rbox .rr button[disabled]{opacity:.55}

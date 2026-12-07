@@ -1,0 +1,69 @@
+/* My AI Company — Visual Office Data Bridge (Cloudflare Worker + D1 + static assets).
+   Routes (everything else is the static Visual Office):
+     GET  /office.json   dashboard data (schema v1)                       Cloudflare Access
+     GET  /api/answers   answers list for the dashboard                    Cloudflare Access
+     POST /api/answers   Approva / Rifiuta from the dashboard              Cloudflare Access
+     POST /api/events    agent state change                                agent bearer token (Access bypass on this path)
+     POST /api/ack       agent: answer seen / handled                      agent bearer token (Access bypass on this path)
+     GET  /api/health    monitoring                                        Cloudflare Access or any agent token
+   Cron (every 5 min): retries undelivered answers. */
+import { HttpError, json } from './util.js';
+import { requireAccess, agentFromBearer } from './auth.js';
+import { postEvent } from './events.js';
+import { buildOffice } from './office.js';
+import { listAnswers, postAnswer, postAck, retryDeliveries } from './answers.js';
+
+async function health(env) {
+  const [agents, del, last] = await env.DB.batch([
+    env.DB.prepare('SELECT id, status, last_event_at FROM agents ORDER BY sort, id'),
+    env.DB.prepare(`SELECT SUM(CASE WHEN delivered_at IS NULL AND state = 'answered' THEN 1 ELSE 0 END) AS pending,
+                           SUM(CASE WHEN state = 'failed' THEN 1 ELSE 0 END) AS failed FROM answers`),
+    env.DB.prepare('SELECT MAX(received_at) AS t FROM events'),
+  ]);
+  return json({
+    ok: true, version: env.APP_VERSION || null, environment: env.ENVIRONMENT || null, now: new Date().toISOString(),
+    lastEventAt: last.results[0].t || null,
+    deliveries: { pending: del.results[0].pending || 0, failed: del.results[0].failed || 0 },
+    agents: agents.results.map((a) => ({ id: a.id, status: a.status, lastEventAt: a.last_event_at })),
+  });
+}
+
+async function route(req, env, ctx) {
+  const url = new URL(req.url), p = url.pathname.replace(/\/+$/, '') || '/', m = req.method;
+  if (p === '/office.json') {
+    if (m !== 'GET' && m !== 'HEAD') throw new HttpError(405, 'Metodo non consentito');
+    await requireAccess(env, req);
+    return json(await buildOffice(env));
+  }
+  if (p === '/api/answers') {
+    const who = await requireAccess(env, req);
+    if (m === 'GET') return listAnswers(env);
+    if (m === 'POST') return postAnswer(req, env, ctx, who.email || who.serviceToken || (who.dev ? 'dev' : null));
+    throw new HttpError(405, 'Metodo non consentito');
+  }
+  if (p === '/api/events') { if (m !== 'POST') throw new HttpError(405, 'Metodo non consentito'); return postEvent(req, env); }
+  if (p === '/api/ack') { if (m !== 'POST') throw new HttpError(405, 'Metodo non consentito'); return postAck(req, env); }
+  if (p === '/api/health') {
+    if (req.headers.get('authorization')) {
+      const ids = (await env.DB.prepare('SELECT id FROM agents').all()).results.map((r) => r.id);
+      await agentFromBearer(env, req, ids);
+    } else await requireAccess(env, req);
+    return health(env);
+  }
+  if (p.startsWith('/api/')) throw new HttpError(404, 'Endpoint sconosciuto');
+  return env.ASSETS.fetch(req);
+}
+
+export default {
+  async fetch(req, env, ctx) {
+    try { return await route(req, env, ctx); }
+    catch (e) {
+      if (e instanceof HttpError) return json({ ok: false, error: e.message }, e.status);
+      console.error('bridge error', e && e.stack || e);
+      return json({ ok: false, error: 'Errore interno del bridge' }, 500);
+    }
+  },
+  async scheduled(event, env, ctx) {
+    ctx.waitUntil(retryDeliveries(env).then((r) => console.log('retryDeliveries', JSON.stringify(r))));
+  },
+};

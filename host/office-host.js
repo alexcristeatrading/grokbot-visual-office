@@ -1,0 +1,26 @@
+/* My AI Company host script (new file, 2026-12-07). Loaded after src/replies.js and before src/main.js.
+ * Builds the reply provider for the dashboard: the stock HTTP provider (POST/GET /api/answers) with an
+ * Approva / Rifiuta pair instead of the single "Send" button. The chosen decision is written at the start of
+ * the answer text ("Approva" or "Rifiuta", then ": <nota>" if a note was typed); the bridge reads it from there.
+ * The dashboard core is unchanged: main.js uses cfg.replies as-is when it is a provider object. */
+(function (PO) {
+  var cfg = window.VISUAL_OFFICE_CONFIG = window.VISUAL_OFFICE_CONFIG || {};
+  var rc = cfg.replies;
+  if (!rc || rc.type !== 'http' || !PO.replies || !PO.replies.http) return;
+  var esc = function (s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); };
+  /* capture phase: runs before the stock provider's click handler, which then posts textarea.value as `text` */
+  document.addEventListener('click', function (ev) {
+    var b = ev.target.closest && ev.target.closest('[data-rsend][data-decision]'); if (!b) return;
+    var box = b.closest('.rbox'), ta = box && box.querySelector('textarea'); if (!ta) return;
+    var note = (ta.value || '').trim(), word = PO.i18n.t(b.dataset.decision === 'reject' ? 'reject' : 'approve');
+    ta.value = word + (note ? ': ' + note : '');
+    box.querySelectorAll('[data-rsend]').forEach(function (x) { x.disabled = true; });
+  }, true);
+  var base = PO.replies.http(rc);
+  cfg.replies = Object.assign({}, base, {
+    box: function (a, t, c) { var T = PO.i18n.t;
+      return '<div class="rbox" data-cid="' + esc(c.id) + '" data-ag="' + esc(a.id) + '" data-tid="' + esc(t.id) + '" data-tk="' + esc(t.title) + '" data-q="' + esc(c.question) + '">' +
+        '<textarea rows="1" placeholder="' + esc(T('notePh')) + '"></textarea>' +
+        '<div class="rr"><button data-rsend data-decision="reject" class="rej">✕ ' + esc(T('reject')) + '</button> <button data-rsend data-decision="approve" class="apv">✓ ' + esc(T('approve')) + '</button></div></div>'; }
+  });
+})(window.VisualOffice = window.VisualOffice || {});
