@@ -50,7 +50,7 @@ export async function verifyAccessJwt(token, { team, aud, now = Date.now() }) {
 }
 
 export async function requireAccess(env, req) {
-  if (!env.ACCESS_AUD || !env.ACCESS_TEAM_DOMAIN) {
+  if (!env.ACCESS_AUD || !env.ACCESS_TEAM_DOMAIN || !/^https?:\/\//.test(env.ACCESS_TEAM_DOMAIN)) {
     if (env.ENVIRONMENT === 'development') return { email: null, dev: true };
     throw new HttpError(503, 'Cloudflare Access non configurato (ACCESS_TEAM_DOMAIN / ACCESS_AUD): accesso bloccato');
   }
