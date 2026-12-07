@@ -67,9 +67,19 @@ async function syncPolicies(app, policies) {
   return app;
 }
 
+async function domainOf(app) { return app && (app.domain || ((app.destinations || [])[0] || {}).uri || ''); }
+async function syncDomain(app, domain) {
+  const have = [app.domain, ...((app.destinations || []).map((d) => d.uri))].filter(Boolean);
+  if (have.includes(domain) && have.filter((u) => u === domain || u.startsWith(domain + '/')).length === have.length && app.domain === domain) return app;
+  const r = await api('PUT', `/access/apps/${app.id}`, bodyFor(app.name, domain, undefined));
+  if (!r.ok) fail('PUT domain ' + app.name, r);
+  Object.assign(app, r.result);
+  console.log('updated domain:', app.name, domain);
+  return app;
+}
 async function ensure(name, domain, policies) {
   const ex = apps.find((a) => a.name === name || a.domain === domain || (a.destinations || []).some((d) => d.uri === domain));
-  if (ex) { console.log('exists:', name, ex.id); await syncPolicies(ex, policies); return ex; }
+  if (ex) { console.log('exists:', name, ex.id); await syncDomain(ex, domain); await syncPolicies(ex, policies); return ex; }
   let r = await api('POST', '/access/apps', bodyFor(name, domain, policies));
   if (!r.ok) {
     // retry without embedded policies, then attach them (some accounts reject inline policies)

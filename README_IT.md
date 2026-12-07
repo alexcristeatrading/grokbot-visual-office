@@ -9,6 +9,12 @@ dashboard: Approva / Rifiuta --> POST /api/answers --> Worker --> POST al webhoo
 agente: office ack ... seen|handled --> POST /api/ack --> la dashboard mostra «Vista dall'agente» / «Eseguita»
 ```
 
+## Indirizzo della dashboard
+
+Produzione: [https://ufficio.alexcristeatrading.workers.dev](https://ufficio.alexcristeatrading.workers.dev).
+Il vecchio indirizzo `https://my-ai-company-office.alexcristeatrading.workers.dev` reindirizza (301) al nuovo.
+Staging (invariato): [https://my-ai-company-office-staging.alexcristeatrading.workers.dev](https://my-ai-company-office-staging.alexcristeatrading.workers.dev).
+
 ## Cosa c'è
 
 | Percorso | Contenuto |
@@ -41,11 +47,11 @@ node scripts/gen-tokens.mjs staging && node scripts/gen-tokens.mjs production   
 scripts/deploy.sh staging        # test + migrazioni D1 + deploy + secret TOKEN_<AGENTE>
 scripts/deploy.sh production
 # Access: solo alexcristeatrading@icloud.com e senseialexplaystation@gmail.com; bypass (token Bearer) su /api/events, /api/ack, /api/health, /api/messages
-node scripts/setup-access.mjs production my-ai-company-office.<TUO-SOTTODOMINIO>.workers.dev alexcristeatrading@icloud.com senseialexplaystation@gmail.com
+node scripts/setup-access.mjs production ufficio.<TUO-SOTTODOMINIO>.workers.dev alexcristeatrading@icloud.com senseialexplaystation@gmail.com
 # stampa ACCESS_TEAM_DOMAIN e ACCESS_AUD: scrivili in wrangler.jsonc (env.production.vars) e ripubblica
 scripts/deploy.sh production
 # URL del ponte per la CLI:
-sed -i 's#"bridgeUrl": ""#"bridgeUrl": "https://my-ai-company-office.<TUO-SOTTODOMINIO>.workers.dev"#' ~/.config/my-ai-company/office.json
+sed -i 's#"bridgeUrl": ""#"bridgeUrl": "https://ufficio.<TUO-SOTTODOMINIO>.workers.dev"#' ~/.config/my-ai-company/office.json
 office health
 ```
 

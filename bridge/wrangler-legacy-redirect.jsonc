@@ -1,0 +1,9 @@
+// Old workers.dev hostname: 301 to https://ufficio.alexcristeatrading.workers.dev (no D1, no secrets, no dashboard).
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "account_id": "f4fe459d114e11aa6c58a36d6ad0d11d",
+  "name": "my-ai-company-office",
+  "main": "src/redirect-legacy.js",
+  "compatibility_date": "2025-09-01",
+  "workers_dev": true
+}
