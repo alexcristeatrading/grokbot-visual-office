@@ -62,7 +62,7 @@ export async function postAck(req, env) {
   const note = str(b.note, 'note', 1000);
   const row = await env.DB.prepare('SELECT a.*, c.agent_id FROM answers a JOIN confirms c ON c.id = a.confirm_id WHERE a.confirm_id = ?').bind(confirmId).first();
   if (!row) throw new HttpError(404, `Nessuna risposta per ${confirmId}`);
-  if (!mayActFor(tokenAgent, row.agent_id)) throw new HttpError(403, `La richiesta ${confirmId} è di ${row.agent_id}`);
+  if (!(await mayActFor(env, tokenAgent, row.agent_id))) throw new HttpError(403, `La richiesta ${confirmId} è di ${row.agent_id}`);
   if (RANK[state] <= RANK[row.state]) return json({ ok: true, confirmId, state: row.state, unchanged: true });
   const now = new Date().toISOString();
   await env.DB.batch([
@@ -75,8 +75,9 @@ export async function postAck(req, env) {
 
 /* ---- delivery to the agent's webhook (secret WEBHOOK_<AGENT>, optional WEBHOOK_AUTH_<AGENT> bearer) ---- */
 async function loadForDelivery(env, confirmId) {
-  return env.DB.prepare(`SELECT a.*, c.question, c.task_id, c.agent_id, t.title AS task_title, g.name AS agent_name, g.webhook_secret_name
+  return env.DB.prepare(`SELECT a.*, c.question, c.task_id, c.agent_id, t.title AS task_title, g.name AS agent_name, g.webhook_secret_name, g.division, o.name AS answered_by_name
     FROM answers a JOIN confirms c ON c.id = a.confirm_id JOIN tasks t ON t.id = c.task_id JOIN agents g ON g.id = c.agent_id
+    LEFT JOIN owners o ON o.email IS NOT NULL AND instr(',' || lower(replace(o.email, ' ', '')) || ',', ',' || lower(a.answered_by) || ',') > 0
     WHERE a.confirm_id = ?`).bind(confirmId).first();
 }
 
@@ -91,20 +92,24 @@ export function deliveryPayload(r, base) {
     confirmId: r.confirm_id, answerId: r.confirm_id,
     question: r.question, questionText: r.question,
     decision, answer, text: r.text, comment: note, note,
-    timestamp: r.answered_at, answeredAt: r.answered_at, answeredBy: r.answered_by || null,
+    timestamp: r.answered_at, answeredAt: r.answered_at, answeredBy: r.answered_by || null, answeredByName: r.answered_by_name || null,
     ackUrl: base ? base + '/api/ack' : null,
-    message: `Risposta di Alex alla tua richiesta ${r.confirm_id} (task ${r.task_id} «${r.task_title}»): ${word}.` +
+    message: `Risposta di ${r.answered_by_name || 'Alex'} alla tua richiesta ${r.confirm_id} (task ${r.task_id} «${r.task_title}»): ${word}.` +
       (decision === 'comment' ? ` Testo: ${r.text}` : note ? ` Nota: ${note}` : '') +
       ` Conferma subito la ricezione con: office ack ${r.agent_id} ${r.confirm_id} seen — e quando hai eseguito: office ack ${r.agent_id} ${r.confirm_id} handled`,
   };
 }
 
 /* Shared routine webhook (WEBHOOK_URL + WEBHOOK_SECRET), with optional per-agent WEBHOOK_<AGENT> / WEBHOOK_AUTH_<AGENT> override. */
-export function webhookTarget(env, agentId, webhookSecretName) {
+/* Agents of another division (Friend Office) never fall back to the shared My Office routine webhook:
+   they need their own WEBHOOK_<AGENT> (sent privately by their owner). Until then delivery fails visibly and the
+   agent reads the answer with `office inbox`. */
+export function webhookTarget(env, agentId, webhookSecretName, division) {
   const agentKey = webhookSecretName || envKey('WEBHOOK_', agentId);
-  const url = env[agentKey] || env.WEBHOOK_URL || null;
-  const auth = env[envKey('WEBHOOK_AUTH_', agentId)] || env.WEBHOOK_SECRET || null;
-  const label = env[agentKey] ? agentKey : (env.WEBHOOK_URL ? 'WEBHOOK_URL' : agentKey);
+  const shared = !division || division === 'my-office';
+  const url = env[agentKey] || (shared ? env.WEBHOOK_URL : null) || null;
+  const auth = env[envKey('WEBHOOK_AUTH_', agentId)] || (shared ? env.WEBHOOK_SECRET : null) || null;
+  const label = env[agentKey] ? agentKey : (shared && env.WEBHOOK_URL ? 'WEBHOOK_URL' : agentKey);
   return { url, auth, label };
 }
 
@@ -112,7 +117,7 @@ export function webhookTarget(env, agentId, webhookSecretName) {
 export async function deliverOnce(env, confirmId, base, { markFailed }) {
   const r = await loadForDelivery(env, confirmId);
   if (!r || r.delivered_at || r.state === 'seen' || r.state === 'handled') return true;
-  const { url, auth, label } = webhookTarget(env, r.agent_id, r.webhook_secret_name);
+  const { url, auth, label } = webhookTarget(env, r.agent_id, r.webhook_secret_name, r.division);
   const now = new Date().toISOString();
   let err = null;
   if (!url) err = `${label} non configurato`;

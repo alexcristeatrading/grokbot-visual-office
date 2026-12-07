@@ -17,7 +17,19 @@
     },
     "projects": {
       "type": "array",
-      "items": { "type": "object", "required": ["id"], "properties": { "id": { "type": "string" }, "name": { "type": "string" } } }
+      "items": { "type": "object", "required": ["id"], "properties": { "id": { "type": "string" }, "name": { "type": "string" }, "division": { "type": ["string", "null"], "description": "Owning division; null = shared HQ project." } } }
+    },
+    "divisions": {
+      "type": "array", "description": "Unified AI Office: each division has its own AI director and objective.",
+      "items": { "type": "object", "required": ["id", "name"], "properties": { "id": { "type": "string" }, "name": { "type": "string" }, "directorId": { "type": ["string", "null"] }, "goal": { "type": ["string", "null"] }, "ownerId": { "type": ["string", "null"] } } }
+    },
+    "owners": {
+      "type": "array", "description": "Human owners; all admins with equal rights.",
+      "items": { "type": "object", "required": ["id", "name"], "properties": { "id": { "type": "string" }, "name": { "type": "string" }, "division": { "type": ["string", "null"] }, "role": { "enum": ["admin"] } } }
+    },
+    "usage": {
+      "type": "array", "description": "Reported consumption per agent (visibility only, no budgets).",
+      "items": { "type": "object", "required": ["agentId", "total"], "properties": { "agentId": { "type": "string" }, "unit": { "type": "string" }, "total": { "type": "number" }, "entries": { "type": "integer" }, "lastAt": { "type": ["string", "null"] } } }
     },
     "agents": { "type": "array", "items": { "$ref": "#/$defs/agent" } }
   },
@@ -34,6 +46,9 @@
         "kind": { "enum": ["ai", "human"], "default": "ai" },
         "isBoss": { "type": "boolean", "description": "Sits on the central command platform. Default: none." },
         "seat": { "type": "integer", "description": "Optional desk id from the layout (1-based)." },
+        "division": { "type": "string", "description": "Division id (my-office, friend-office). Default my-office." },
+        "connection": { "enum": ["not_connected"], "description": "Registered but never connected: shown as 'non collegato', never as a fake activity status." },
+        "skills": { "type": "string" },
         "status": { "$ref": "#/$defs/status" },
         "currentTask": { "type": ["string", "null"] },
         "project": { "type": ["string", "null"], "description": "Project id. 2+ working agents on the same project within 3 h hold a meeting." },

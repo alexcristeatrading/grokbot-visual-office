@@ -95,17 +95,17 @@ async function ensure(name, domain, policies) {
   return r.result;
 }
 
-const allow = [{ name: 'Solo Alex', decision: 'allow', include: emails.map((email) => ({ email: { email } })), precedence: 1 }];
+const allow = [{ name: 'Proprietari', decision: 'allow', include: emails.map((email) => ({ email: { email } })), precedence: 1 }];
 const bypass = [{ name: 'Bearer token (controllato dal Worker)', decision: 'bypass', include: [{ everyone: {} }], precedence: 1 }];
 const main = await ensure(label, host, allow);
-for (const p of ['/api/events', '/api/ack', '/api/health', '/api/messages', '/api/ingest/*']) {
+for (const p of ['/api/events', '/api/ack', '/api/health', '/api/messages', '/api/ingest/*', '/api/inbox', '/api/knowledge', '/api/usage']) {
   await ensure(`${label} bypass ${p}`, host + p, bypass);
 }
 // Staging only: agent bearer tokens may call /api/answers for verified end-to-end tests. Production stays Access-only.
 if (env === 'staging') {
   await ensure(`${label} bypass /api/answers`, host + '/api/answers', bypass);
   // same for the live-screen viewing endpoints (tests fetch them with an agent token; production keeps them Access-only)
-  for (const p of ['/api/screens', '/api/screens/*', '/api/activity']) await ensure(`${label} bypass ${p}`, host + p, bypass);
+  for (const p of ['/api/screens', '/api/screens/*', '/api/activity', '/api/office']) await ensure(`${label} bypass ${p}`, host + p, bypass);
 }
 
 

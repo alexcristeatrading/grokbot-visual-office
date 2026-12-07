@@ -1,6 +1,12 @@
 import { HttpError, safeEqual, envKey } from './util.js';
 
-/* ---- Agents: per-agent bearer tokens (secrets TOKEN_<AGENT>). TOKEN_DIRECTOR may act for any agent. ---- */
+/* ---- Agents: per-agent bearer tokens. My Office: Worker secrets TOKEN_<AGENT>. Agents registered at runtime
+   (Friend Office): agents.token_hash = SHA-256 hex of the token, compared in constant time; the token itself is never stored. ---- */
+export async function sha256hex(s) {
+  const d = new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(String(s))));
+  return Array.from(d, (b) => b.toString(16).padStart(2, '0')).join('');
+}
+function eqHex(a, b) { if (typeof a !== 'string' || typeof b !== 'string' || a.length !== b.length) return false; let d = 0; for (let i = 0; i < a.length; i++) d |= a.charCodeAt(i) ^ b.charCodeAt(i); return d === 0; }
 export async function agentFromBearer(env, req, agentIds) {
   const h = req.headers.get('authorization') || '';
   const m = /^Bearer\s+(\S+)$/i.exec(h);
@@ -8,9 +14,23 @@ export async function agentFromBearer(env, req, agentIds) {
   for (const a of agentIds) {
     if (await safeEqual(m[1], env[envKey('TOKEN_', a)])) return a;
   }
+  const rows = (await env.DB.prepare('SELECT id, token_hash FROM agents WHERE token_hash IS NOT NULL').all()).results || [];
+  if (rows.length) {
+    const hx = await sha256hex(m[1]);
+    let found = null;
+    for (const r of rows) if (eqHex(hx, r.token_hash) && !found) found = r.id;
+    if (found) return found;
+  }
   throw new HttpError(401, 'Token agente non valido');
 }
-export function mayActFor(tokenAgent, agentId) { return tokenAgent === agentId || tokenAgent === 'director'; }
+/* An agent acts for itself; a division director acts for the agents of its own division only
+   (the legacy 'director' token is the My Office director). */
+export async function mayActFor(env, tokenAgent, agentId) {
+  if (tokenAgent === agentId) return true;
+  const r = await env.DB.prepare(`SELECT 1 AS ok FROM divisions d JOIN agents a ON a.division = d.id
+    WHERE d.director_agent_id = ?1 AND a.id = ?2`).bind(tokenAgent, agentId).first();
+  return !!(r && r.ok);
+}
 
 /* ---- People and the box: Cloudflare Access JWT (Cf-Access-Jwt-Assertion), checked again inside the Worker. ----
    Configured with vars ACCESS_TEAM_DOMAIN (https://<team>.cloudflareaccess.com) and ACCESS_AUD (application AUD tag).

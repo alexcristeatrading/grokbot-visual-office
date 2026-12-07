@@ -20,7 +20,7 @@ export async function postEvent(req, env) {
   const type = b.type;
   if (!EVENT_TYPES.includes(type)) throw new HttpError(400, `type deve essere uno di: ${EVENT_TYPES.join(', ')}`);
   if (!agentRows.some((r) => r.id === agentId)) throw new HttpError(404, `Agente sconosciuto: ${agentId}`);
-  if (!mayActFor(tokenAgent, agentId)) throw new HttpError(403, `Il token di ${tokenAgent} non può scrivere per ${agentId}`);
+  if (!(await mayActFor(env, tokenAgent, agentId))) throw new HttpError(403, `Il token di ${tokenAgent} non può scrivere per ${agentId}`);
 
   const receivedAt = new Date().toISOString();
   const at = iso(b.at, 'at') || receivedAt;
@@ -146,7 +146,7 @@ export async function postEvent(req, env) {
   if (!staleAgent) {
     applied.agent = true;
     stmts.push(env.DB.prepare(`UPDATE agents SET status = COALESCE(?2, status), current_task = CASE WHEN ?3 = 1 THEN ?4 ELSE current_task END,
-      project = COALESCE(?5, project), last_active = ?6, last_event_at = ?6 WHERE id = ?1`)
+      project = COALESCE(?5, project), last_active = ?6, last_event_at = ?6, connection = 'connected' WHERE id = ?1`)
       .bind(agentId, status ?? null, currentTask !== undefined ? 1 : 0, currentTask ?? null, project ?? null, at));
   }
   const anyApplied = applied.agent || applied.task || applied.confirm;

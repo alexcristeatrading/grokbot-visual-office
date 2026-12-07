@@ -11,6 +11,10 @@
  *   office health   [<agent>]
  *   office artifact <agent> "<titolo>" <url> [--kind link|document|file|image]
  *   office say      <agent> "testo" [--to alex|sviluppo|business|<agente>]
+ *   office inbox    <agent> [--since <iso>]          (messaggi per te e risposte alle tue richieste)
+ *   office kb add   <agent> <kind> "<titolo>" "<testo>" [--project <id>] [--id <kbId>] [--tags "..."]
+ *   office kb search <agent> "<parole>" [--division my-office|friend-office]
+ *   office usage    <agent> <quantità> [--unit crediti] [--project <id>] [--note "..."]   (solo visibilità dei consumi)
  *   office screen   claim|release|show <agent>     (live desktop preview: claim = "my current desktop ($DISPLAY) is this agent's"; run it from the agent's OWN shell)
  *   Common: --subtasks '[{"title":"...","status":"done"}]'  --dry-run  --json
  *
@@ -23,7 +27,7 @@ import { homedir } from 'node:os';
 import { join, dirname } from 'node:path';
 import { randomUUID } from 'node:crypto';
 
-const USAGE = readFileSync(new URL(import.meta.url), 'utf8').split('\n').slice(2, 22).map((l) => l.replace(/^ \*\s?/, '')).join('\n');
+const USAGE = readFileSync(new URL(import.meta.url), 'utf8').split('\n').slice(2, 26).map((l) => l.replace(/^ \*\s?/, '')).join('\n');
 const die = (msg, code = 1) => { process.stderr.write('office: ' + msg + '\n'); process.exit(code); };
 
 function parse(argv) {
@@ -147,7 +151,7 @@ async function main() {
   const { pos, opt } = parse(rest);
   if (!cmd || opt.h || opt.help || cmd === 'help') { process.stdout.write(USAGE + '\n'); process.exit(cmd ? 0 : 2); }
   if (cmd === 'screen') { screenCmd(pos[0], pos[1], opt); return; }
-  const agent = pos[0];
+  const agent = cmd === 'kb' ? pos[1] : pos[0];
   if (cmd !== 'health' && !agent) die('manca l\'agente (es. developer)', 2);
   const cfg = loadConfig(agent || 'director');
   let res;
@@ -156,6 +160,28 @@ async function main() {
     res = await call(cfg, 'POST', '/api/ack', { confirmId, state, note: opt.note }, { dry: opt['dry-run'] });
   } else if (cmd === 'health') {
     res = await call(cfg, 'GET', '/api/health', null, { dry: opt['dry-run'] });
+  } else if (cmd === 'inbox') {
+    res = await call(cfg, 'GET', '/api/inbox' + (opt.since ? '?since=' + encodeURIComponent(opt.since) : ''), null, { dry: opt['dry-run'] });
+    if (!opt.json && !opt['dry-run']) {
+      for (const m of res.messages || []) process.stdout.write(`[msg ${m.createdAt}] ${m.fromName || m.fromId} -> ${m.toId}: ${m.text}\n`);
+      for (const a of res.answers || []) process.stdout.write(`[risposta ${a.answeredAt}] ${a.confirmId} (${a.taskId}): ${String(a.decision).toUpperCase()}${a.answeredBy ? ' da ' + a.answeredBy : ''}${a.text ? ' · ' + a.text : ''} [${a.state}]\n`);
+      if (!(res.messages || []).length && !(res.answers || []).length) process.stdout.write('(niente di nuovo)\n');
+      return;
+    }
+  } else if (cmd === 'kb') {
+    const sub = pos[0], who = pos[1];
+    if (sub === 'add') {
+      const [, , kind, title, body] = pos; if (!kind || !title || !body) die('uso: office kb add <agente> <kind> "titolo" "testo"', 2);
+      const c2 = loadConfig(who); res = await call(c2, 'POST', '/api/knowledge', { id: opt.id, kind, title, body, project: opt.project, tags: opt.tags }, { dry: opt['dry-run'] });
+      if (!opt.json && !opt['dry-run']) { process.stdout.write(`ok: ${res.id} v${res.version}\n`); return; }
+    } else if (sub === 'search') {
+      const q = pos[2] || ''; const c2 = loadConfig(who);
+      res = await call(c2, 'GET', '/api/knowledge?q=' + encodeURIComponent(q) + (opt.division ? '&division=' + encodeURIComponent(opt.division) : ''), null, { dry: opt['dry-run'] });
+      if (!opt.json && !opt['dry-run']) { for (const k of res.items || []) process.stdout.write(`${k.id} v${k.version} [${k.kind} · ${k.division} · ${k.agentName}] ${k.title}\n  ${String(k.body).slice(0, 200)}\n`); if (!(res.items || []).length) process.stdout.write('(nessun risultato)\n'); return; }
+    } else die('uso: office kb add|search <agente> ...', 2);
+  } else if (cmd === 'usage') {
+    const [, amount] = pos; if (amount == null) die('uso: office usage <agente> <quantità>', 2);
+    res = await call(cfg, 'POST', '/api/usage', { agentId: agent, amount: Number(amount), unit: opt.unit, project: opt.project, note: opt.note, source: 'office-cli' }, { dry: opt['dry-run'] });
   } else if (cmd === 'say') {
     const [, text] = pos; if (!text) die('uso: office say <agente> "testo" [--to alex|sviluppo|business|<agente>]', 2);
     res = await call(cfg, 'POST', '/api/messages', { to: opt.to || 'alex', text }, { dry: opt['dry-run'] });

@@ -16,6 +16,7 @@ import { buildOffice } from './office.js';
 import { listAnswers, postAnswer, postAck, retryDeliveries } from './answers.js';
 import { ingestScreen, ingestTargets, ingestMap, listScreens, screenImage, activity, pruneScreens } from './screens.js';
 import { listMessages, postMessage, sayFromAgent, retryMessages } from './messages.js';
+import { inbox, postKnowledge, listKnowledge, postUsage } from './hub.js';
 
 /* On staging only, a valid agent bearer token may call the dashboard POSTs (used for verified end-to-end tests). Production always requires Access. */
 async function requireAccessOrStagingToken(env, req) {
@@ -54,6 +55,12 @@ async function route(req, env, ctx) {
     await requireAccess(env, req);
     return json(await buildOffice(env));
   }
+  /* Staging only: the same office.json for an agent bearer token (verified e2e checks and screenshots of the real staging data). */
+  if (p === '/api/office' && env.ENVIRONMENT === 'staging') {
+    if (m !== 'GET') throw new HttpError(405, 'Metodo non consentito');
+    await requireAccessOrStagingToken(env, req);
+    return json(await buildOffice(env));
+  }
   if (p === '/api/answers') {
     const who = await requireAccessOrStagingToken(env, req);
     if (m === 'GET') return listAnswers(env);
@@ -69,6 +76,13 @@ async function route(req, env, ctx) {
     }
     throw new HttpError(405, 'Metodo non consentito');
   }
+  if (p === '/api/inbox') { if (m !== 'GET') throw new HttpError(405, 'Metodo non consentito'); return inbox(req, env); }
+  if (p === '/api/knowledge') {
+    if (m === 'POST') return postKnowledge(req, env);
+    if (m === 'GET') { if (req.headers.get('authorization')) { const ids = (await env.DB.prepare('SELECT id FROM agents').all()).results.map((r) => r.id); await agentFromBearer(env, req, ids); } else await requireAccess(env, req); return listKnowledge(req, env); }
+    throw new HttpError(405, 'Metodo non consentito');
+  }
+  if (p === '/api/usage') { if (m !== 'POST') throw new HttpError(405, 'Metodo non consentito'); return postUsage(req, env); }
   if (p === '/api/ingest/screen') return ingestScreen(req, env);
   if (p === '/api/ingest/targets') return ingestTargets(req, env);
   if (p === '/api/ingest/screen-map') return ingestMap(req, env);

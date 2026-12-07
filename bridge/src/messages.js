@@ -34,7 +34,11 @@ export async function postMessage(req, env, ctx, who) {
   }
   let fromId, fromName;
   const asAlex = who && who.agentId === 'director' && (b.as === 'alex' || b.from === 'alex') && (env.ENVIRONMENT === 'staging' || env.ENVIRONMENT === 'development');
-  if (asAlex || (who && who.dev) || (who && who.email) || (who && !who.agentId)) { fromId = 'alex'; fromName = 'Alex'; }
+  if (asAlex || (who && who.dev) || (who && who.email) || (who && !who.agentId)) {
+    fromId = 'alex'; fromName = 'Alex';
+    const o = who && who.email ? await env.DB.prepare(`SELECT name FROM owners WHERE email IS NOT NULL AND instr(',' || lower(replace(email, ' ', '')) || ',', ',' || lower(?) || ',') > 0`).bind(who.email).first() : null;
+    if (o && o.name) fromName = o.name;
+  }
   else if (who && who.agentId) { fromId = who.agentId; fromName = who.agentName || who.agentId; }
   else { fromId = 'alex'; fromName = 'Alex'; }
   const mid = id(b.id, 'id') || ('msg-' + crypto.randomUUID());
@@ -78,7 +82,13 @@ export async function deliverMessage(env, mid, base) {
     await env.DB.prepare("UPDATE messages SET delivered_at = ?, last_error = NULL, delivery_state = 'sent' WHERE id = ?").bind(now, mid).run();
     return true;
   }
-  const { url, auth, label } = webhookTarget(env, 'director', null);
+  /* An owner's message to a Friend Office agent wakes that division's director (its own webhook only), never the My Office routine. */
+  let division = 'my-office', director = 'director';
+  if (!GROUPS[row.to_id]) {
+    const t = await env.DB.prepare('SELECT a.division, d.director_agent_id FROM agents a LEFT JOIN divisions d ON d.id = a.division WHERE a.id = ?').bind(row.to_id).first();
+    if (t && t.division && t.division !== 'my-office') { division = t.division; director = t.director_agent_id || row.to_id; }
+  }
+  const { url, auth, label } = webhookTarget(env, director, null, division);
   let err = null;
   if (!url) err = `${label} non configurato`;
   else if (env.ENVIRONMENT !== 'development' && !/^https:\/\//i.test(url)) err = `${label} deve essere https`;

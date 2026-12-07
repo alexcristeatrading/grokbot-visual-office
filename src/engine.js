@@ -1,6 +1,8 @@
 /* Grokbot Visual Office engine: isometric tile map, A* walking, per-agent state machine, depth sorting,
  * pixel-perfect camera (integer device-pixel scale), pan/zoom (mouse, wheel, touch) and hit-testing.
- * All drawing goes through the theme (themes/*.js). */
+ * All drawing goes through the theme (themes/*.js).
+ * Modified for My AI Company (2026-12-07): 'unplugged' mode for registered-but-not-connected agents, a co-director seat on the
+ * command platform and always-visible task lines, so every room (My Office, Friend Office, Unified AI HQ) shows what each bot is doing. */
 (function (PO) {
   var CFG = { walkSpeed: 2.6, idleDwell: [10, 22], deskDwell: [6, 12], cheerMs: 3600, maxScale: 10 };
   PO.ENGINE_CFG = CFG;
@@ -58,6 +60,8 @@
       if (!c) {
         var home;
         if (boss && a.id === boss.id) home = { seat: Z.boss.seat, face: Z.boss.face, boss: true };
+        /* a second director sharing the command platform (Unified AI HQ: one AI director per division) */
+        else if (a.coBoss) home = { seat: Z.boss.co_seat || [Z.boss.seat[0], Z.boss.seat[1] + 2], face: Z.boss.co_face || Z.boss.face, boss: true };
         else {
           var desk = a.seat != null ? Z.desks.find(function (x) { return x.id == a.seat; }) : null;
           if (!desk) { while (deskN < Z.desks.length && (used[Z.desks[deskN].id] || Object.values(self.chars).some(function (o) { return o.home.desk === Z.desks[deskN]; }))) deskN++; desk = Z.desks[deskN++]; }
@@ -73,8 +77,10 @@
     var mi = 0, pi = 0, qi = 0;
     Object.values(this.chars).forEach(function (c) {
       var a = c.a, m;
-      c.hand = a.pending > 0 && a.status !== 'offline';
-      if (c.home.boss) m = a.status === 'offline' ? 'boss_sleep' : 'boss';
+      c.hand = a.pending > 0 && a.status !== 'offline' && a.connection !== 'not_connected';
+      /* registered but never connected (Unified AI Office): sits at its desk, faded, labelled — never a fake activity */
+      if (a.connection === 'not_connected') m = 'unplugged';
+      else if (c.home.boss) m = a.status === 'offline' ? 'boss_sleep' : 'boss';
       else if (a.status === 'offline') m = 'sleep';
       else if (a.status === 'stuck') m = 'stuck';
       else if (a.status === 'working') m = meeting && meeting.ids.indexOf(a.id) >= 0 ? 'meet' : 'work';
@@ -100,6 +106,7 @@
     else if (m === 'stuck') sitHome('stuck', 'stuck');
     else if (m === 'meet') this._goto(c, c.slot, function () { c.pose = 'sit'; c.face = [c.slot[2], c.slot[3]]; c.act = 'talk'; c.fx = 'talk'; });
     else if (m === 'sleep') this._goto(c, c.slot, function () { c.pose = 'sleep'; c.face = [1, 0]; c.act = ''; c.fx = 'zzz'; });
+    else if (m === 'unplugged') sitHome('', null);
     else if (m === 'ask') this._goto(c, c.slot, function () { c.pose = 'stand'; c.face = [-1, 0]; c.act = 'hand'; });
     else this._idle(c);
   };
@@ -171,7 +178,9 @@
       var act = c.cheer && c.cheer > t ? 'cheer' : c.act;
       if (c.hand && act !== 'cheer' && (c.mode === 'work' || c.mode === 'stuck' || c.mode === 'boss') && Math.floor(t / 4000) % 2 === 0) act = 'hand';
       if (c.hand && c.mode === 'meet') act = Math.floor(t / 4000) % 2 ? 'hand' : 'talk';
+      if (c.mode === 'unplugged') b.globalAlpha = 0.45;
       var r = th.drawCharacter(b, p.x, py, { kind: c.a.kind, color: c.a.color, pose: c.pose, act: act, back: back, flip: scrDx < 0, frame: c.frame, t: t + hashN(c.id) % 997, style: c.style, hair: c.hair, boss: c.home.boss });
+      b.globalAlpha = 1;
       c.wx = p.x; c.wy = py; c.top = r.top;
       fxq.push(c);
     });
@@ -197,7 +206,7 @@
   /* name tags at full resolution, de-cluttered */
   E._labels = function (x, cx, cy) {
     var P = this.cam.P, dpr = this.dpr, scale = P / dpr, self = this, placed = [], i18n = PO.i18n;
-    var fs = Math.round(11 * dpr), fs2 = Math.round(10 * dpr), showTask = scale >= 1.6;
+    var fs = Math.round(11 * dpr), fs2 = Math.round(10 * dpr), showTask = true;   // always show what each bot is doing (de-cluttered below)
     var cs = Object.values(this.chars).filter(function (c) { return c.wx != null; });
     var pri = function (c) { return (self.sel && self.sel.id === c.id ? 100 : 0) + (c.home.boss ? 50 : 0) + (c.hand ? 20 : 0) + (c.mode === 'work' || c.mode === 'stuck' ? 10 : 0); };
     cs.sort(function (a, b) { return pri(b) - pri(a); });
@@ -206,21 +215,27 @@
       var a = c.a, selected = self.sel && self.sel.id === c.id;
       var lines = [a.name + (c.hand ? '  ❗' + a.pending : '')];
       var task = a.currentTask && (c.mode === 'work' || c.mode === 'stuck' || c.mode === 'meet' || c.mode === 'boss') ? a.currentTask : '';
-      if (task && (showTask || selected)) { var ch = Array.from(task); lines.push((c.mode === 'stuck' ? '🌀 ' : '⌨ ') + (ch.length > 14 ? ch.slice(0, 14).join('') + '…' : task)); }
+      if (c.mode === 'unplugged') lines.push('⏻ ' + i18n.t('st_unplugged').toLowerCase());
+      else if (task && (showTask || selected)) { var ch = Array.from(task); lines.push((c.mode === 'stuck' ? '🌀 ' : '⌨ ') + (ch.length > 14 ? ch.slice(0, 14).join('') + '…' : task)); }
       x.font = '600 ' + fs + 'px system-ui,"PingFang SC","Noto Sans CJK SC","Microsoft YaHei",sans-serif';
       var w1 = x.measureText(lines[0]).width; x.font = fs2 + 'px system-ui,"PingFang SC","Noto Sans CJK SC",sans-serif'; var w2 = lines[1] ? x.measureText(lines[1]).width : 0;
       var pad = 5 * dpr, w = Math.max(w1 + 10 * dpr, w2) + pad * 2, h = (lines.length > 1 ? 30 : 17) * dpr;
       var sx = Math.round((c.wx - cx) * P - w / 2), sy = Math.round((c.top - cy - (c.hand ? 16 : 3)) * P - h);
       var tries = 0, ov = function () { return placed.some(function (r) { return sx < r[0] + r[2] && sx + w > r[0] && sy < r[1] + r[3] && sy + h > r[1]; }); };
       while (ov() && tries < 3) { sy -= h * 0.55; tries++; }
-      if (ov() && !selected) { lines = [lines[0]]; }
-      if (ov() && !selected && tries >= 3) return;
+      if (ov() && !selected && c.mode !== 'unplugged') { lines = [lines[0]]; h = 17 * dpr; }
+      /* never hide a bot: if still crowded, keep the name tag (nudged sideways) instead of dropping it */
+      if (ov() && !selected) {   // try positions around the bot (left/right, a bit higher) and keep the first free one
+        var bx = sx, by = sy, cand = [[0.55, 0], [-0.55, 0], [0.55, -0.6], [-0.55, -0.6], [0, -1.2], [1.1, -0.3], [-1.1, -0.3], [0, 0.9]];
+        for (var ci = 0; ci < cand.length && ov(); ci++) { sx = Math.round(bx + cand[ci][0] * w); sy = Math.round(by + cand[ci][1] * h); }
+        if (ov()) { sx = bx; sy = by; }
+      }
       placed.push([sx, sy, w, h]);
       x.globalAlpha = 0.95; x.fillStyle = selected ? '#fffaf0' : '#ffffff'; rr(x, sx, sy, w, h, 6 * dpr); x.fill();
       x.lineWidth = Math.max(1, dpr); x.strokeStyle = selected ? '#e2b24c' : c.hand ? '#ff8a92' : 'rgba(80,110,150,.35)'; x.stroke(); x.globalAlpha = 1;
       x.fillStyle = STATUS_COL[c.mode] || '#8aa'; x.beginPath(); x.arc(sx + pad + 3 * dpr, sy + 8.5 * dpr, 3.2 * dpr, 0, 7); x.fill();
       x.font = '600 ' + fs + 'px system-ui,"PingFang SC","Noto Sans CJK SC","Microsoft YaHei",sans-serif'; x.fillStyle = '#25324a'; x.fillText(lines[0], sx + pad + 10 * dpr, sy + 9 * dpr);
-      if (lines[1]) { x.font = fs2 + 'px system-ui,"PingFang SC","Noto Sans CJK SC",sans-serif'; x.fillStyle = c.mode === 'stuck' ? '#c4521c' : '#3a6fb0'; x.fillText(lines[1], sx + pad, sy + 22 * dpr); }
+      if (lines[1]) { x.font = fs2 + 'px system-ui,"PingFang SC","Noto Sans CJK SC",sans-serif'; x.fillStyle = c.mode === 'stuck' ? '#c4521c' : c.mode === 'unplugged' ? '#7a8597' : '#3a6fb0'; x.fillText(lines[1], sx + pad, sy + 22 * dpr); }
     });
     var m = this.meetingInfo;
     if (m && this.tableAt) { var tp = this.iso.toWorld(this.tableAt.x + 1.5, this.tableAt.y + 1), txt = i18n.t('meetingOn', { p: m.name });
@@ -228,7 +243,7 @@
       if (!placed.some(function (r) { return tx < r[0] + r[2] && tx + tw > r[0] && ty < r[1] + r[3] && ty + 18 * dpr > r[1]; })) {
         x.fillStyle = 'rgba(247,242,255,.95)'; rr(x, tx, ty, tw, 18 * dpr, 9 * dpr); x.fill(); x.strokeStyle = '#c9b3f2'; x.stroke(); x.fillStyle = '#6a45b8'; x.fillText(txt, tx + 7 * dpr, ty + 9.5 * dpr); } }
   };
-  var STATUS_COL = { work: '#2fb36b', boss: '#e2b24c', boss_sleep: '#9aa6b8', meet: '#8a5cf0', stuck: '#ff7a2f', ask: '#ff3b47', idle: '#4fa3ff', sleep: '#9aa6b8' };
+  var STATUS_COL = { work: '#2fb36b', boss: '#e2b24c', boss_sleep: '#9aa6b8', meet: '#8a5cf0', stuck: '#ff7a2f', ask: '#ff3b47', idle: '#4fa3ff', sleep: '#9aa6b8', unplugged: '#b8c0cc' };
   function rr(x, a, b, w, h, r) { x.beginPath(); x.moveTo(a + r, b); x.arcTo(a + w, b, a + w, b + h, r); x.arcTo(a + w, b + h, a, b + h, r); x.arcTo(a, b + h, a, b, r); x.arcTo(a, b, a + w, b, r); x.closePath(); }
 
   /* ---------- camera ---------- */
@@ -240,7 +255,7 @@
   E._resizeBuf = function () { this.buf.width = Math.ceil(this.cv.width / this.cam.P) + 1; this.buf.height = Math.ceil(this.cv.height / this.cam.P) + 1; this.bctx.imageSmoothingEnabled = false; };
   E.fit = function () {
     var dw = this.cv.width, dh = this.cv.height, cw = this.W - 30, ch = this.H - 40;
-    var fitP = Math.floor(Math.min(dw / cw, dh / ch)), minP = Math.max(1, Math.round(this.dpr * 0.9));
+    var fitP = Math.floor(Math.min(dw / cw, dh / ch)), minP = Math.max(1, Math.round(this.dpr * 0.6));   // phones: show more of the room
     this.cam.P = Math.min(CFG.maxScale * this.dpr, Math.max(fitP, minP)); this._resizeBuf(); this._fitDone = true;
     var bw = dw / this.cam.P, bh = dh / this.cam.P, ctr = this.th._bossCenter || { x: this.W / 2, y: this.H / 2 };
     var fitsW = bw >= cw; this.cam.x = fitsW ? (this.W - bw) / 2 : ctr.x - bw / 2; this.cam.y = bh >= ch ? (this.H - bh) / 2 - 4 : ctr.y - bh / 2;

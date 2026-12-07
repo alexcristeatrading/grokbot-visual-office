@@ -7,8 +7,8 @@ const DONE_DAYS = 30;
 export async function buildOffice(env, now = Date.now()) {
   const staleMs = (+env.STALE_HOURS || 2) * 36e5;
   const since = new Date(now - DONE_DAYS * 864e5).toISOString();
-  const [projects, agents, tasks, subtasks, confirms, last, meta, artifacts] = await env.DB.batch([
-    env.DB.prepare('SELECT id, name FROM projects ORDER BY sort, id'),
+  const [projects, agents, tasks, subtasks, confirms, last, meta, artifacts, divisions, owners, usage] = await env.DB.batch([
+    env.DB.prepare('SELECT id, name, division FROM projects ORDER BY sort, id'),
     env.DB.prepare('SELECT * FROM agents ORDER BY sort, id'),
     env.DB.prepare(`SELECT * FROM tasks WHERE status IN ('running','queued','stuck') OR COALESCE(done_at, updated_at, '') >= ?
                     ORDER BY COALESCE(updated_at, started_at, '') DESC`).bind(since),
@@ -17,6 +17,9 @@ export async function buildOffice(env, now = Date.now()) {
     env.DB.prepare('SELECT MAX(received_at) AS t FROM events'),
     env.DB.prepare("SELECT name FROM office_meta WHERE id = 'office'"),
     env.DB.prepare('SELECT id, agent_id, title, url, kind, created_at FROM artifacts ORDER BY created_at DESC'),
+    env.DB.prepare('SELECT id, name, director_agent_id, goal, owner_id FROM divisions ORDER BY sort, id'),
+    env.DB.prepare('SELECT id, name, division_id, role FROM owners ORDER BY sort, id'),
+    env.DB.prepare('SELECT agent_id, unit, SUM(amount) AS total, COUNT(*) AS n, MAX(at) AS last FROM usage GROUP BY agent_id, unit'),
   ]);
   const pName = Object.fromEntries(projects.results.map((p) => [p.id, p.name]));
   const subsBy = {}, confBy = {};
@@ -40,7 +43,11 @@ export async function buildOffice(env, now = Date.now()) {
   const out = {
     schemaVersion: 1,
     office: { name: (meta.results[0] && meta.results[0].name) || env.OFFICE_NAME || 'Ufficio del Socio Supremo Alex' },
-    projects: projects.results.map((p) => ({ id: p.id, name: p.name })),
+    projects: projects.results.map((p) => ({ id: p.id, name: p.name, division: p.division ?? null })),
+    /* Unified AI Office: divisions with their own director and objective, owners (all admins), reported consumption (visibility only). */
+    divisions: divisions.results.map((d) => ({ id: d.id, name: d.name, directorId: d.director_agent_id, goal: d.goal, ownerId: d.owner_id })),
+    owners: owners.results.map((o) => ({ id: o.id, name: o.name, division: o.division_id, role: o.role })),
+    usage: usage.results.map((u) => ({ agentId: u.agent_id, unit: u.unit, total: u.total, entries: u.n, lastAt: u.last })),
     agents: agents.results.map((a) => {
       let status = a.status, currentTask = a.current_task ?? null;
       if (status === 'working' && a.last_active && now - Date.parse(a.last_active) > staleMs) {
@@ -54,6 +61,9 @@ export async function buildOffice(env, now = Date.now()) {
       if (a.is_boss) o.isBoss = true;
       if (a.seat != null) o.seat = a.seat;
       const arts = (artifacts.results || []).filter((x) => x.agent_id === a.id).slice(0, 40).map((x) => ({ id: x.id, title: x.title, url: x.url, kind: x.kind, createdAt: x.created_at }));
+      o.division = a.division || 'my-office';
+      if (a.connection === 'not_connected') o.connection = 'not_connected';
+      if (a.skills) o.skills = a.skills;
       Object.assign(o, { status, currentTask, project: a.project ?? null, lastActive: a.last_active ?? null, tasks: tasksBy[a.id] || [], artifacts: arts });
       return o;
     }),

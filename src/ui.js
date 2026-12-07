@@ -1,5 +1,5 @@
 /* Grokbot Visual Office UI: top bar, side panel (正在做 / 已完成 / 待你确认), toast. Plain DOM, all text escaped.
- * Modified for My AI Company (2026-12-07): sync-failure badge, Italian dates/lang, Documenti tab for agent artifacts, Schermo live tab (host/office-screen.js). */
+ * Modified for My AI Company (2026-12-07): 'unplugged' mode + division badge (Unified AI Office), sync-failure badge, Italian dates/lang, Documenti tab for agent artifacts, Schermo live tab (host/office-screen.js). */
 (function (PO) {
   var $ = function (id) { return document.getElementById(id); };
   var esc = function (s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); };
@@ -10,6 +10,7 @@
   var UI = PO.ui = { state: { sel: null, tab: null, more: 30 }, fmt: fmt, esc: esc };
 
   UI.modeOf = function (a, meeting) {
+    if (a.connection === 'not_connected') return 'unplugged';
     if (a.isBoss && a.status !== 'offline') return 'boss';
     if (a.status === 'working' && meeting && meeting.ids.indexOf(a.id) >= 0) return 'meeting';
     return a.status;
@@ -25,8 +26,8 @@
     $('title').textContent = (d.office && d.office.name) || t('title');
     var c = { working: 0, meeting: 0, waiting: 0, stuck: 0, idle: 0, offline: 0 };
     d.agents.forEach(function (a) { var m = UI.modeOf(a, meeting);
-      if (m === 'meeting') c.meeting++; else if (m === 'working' || m === 'boss' && a.currentTask) c.working++; else if (m === 'stuck') c.stuck++; else if (m === 'offline') c.offline++; else if (m !== 'waiting_approval') c.idle++;
-      if (a.pending && a.status !== 'offline' || a.status === 'waiting_approval') c.waiting++; });
+      if (m === 'meeting') c.meeting++; else if (m === 'working' || m === 'boss' && a.currentTask) c.working++; else if (m === 'stuck') c.stuck++; else if (m === 'offline' || m === 'unplugged') c.offline++; else if (m !== 'waiting_approval') c.idle++;
+      if (m !== 'unplugged' && (a.pending && a.status !== 'offline' || a.status === 'waiting_approval')) c.waiting++; });
     var chips = [['working', '⌨'], ['meeting', '👥'], ['waiting', '❗'], ['stuck', '🌀'], ['idle', '☕'], ['offline', '🔋']];
     $('counts').innerHTML = chips.map(function (k) { return '<span class="chip c-' + k[0] + '" title="' + esc(t('c_' + k[0])) + '">' + k[1] + ' <span class="cl">' + esc(t('c_' + k[0])) + '</span> <b>' + c[k[0]] + '</b></span>'; }).join('');
     var label = src.source === 'live' ? t('live') : src.source === 'snapshot' ? t('snapshot') : t('sample');
