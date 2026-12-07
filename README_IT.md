@@ -1,0 +1,116 @@
+# My AI Company · Visual Office
+
+Questa cartella è Grokbot Visual Office (Apache-2.0, `LICENSE` e `NOTICE` invariati, file modificati marcati in testa
+con «Modified for My AI Company») più un piccolo ponte dati su Cloudflare e una CLI per gli agenti.
+
+```
+agenti (box) --office CLI--> POST /api/events --> Worker + D1 --> GET /office.json --> dashboard (ogni 15 s)
+dashboard: Approva / Rifiuta --> POST /api/answers --> Worker --> POST al webhook dell'agente
+agente: office ack ... seen|handled --> POST /api/ack --> la dashboard mostra «Vista dall'agente» / «Eseguita»
+```
+
+## Cosa c'è
+
+| Percorso | Contenuto |
+|---|---|
+| `index.html`, `src/`, `styles.css` | dashboard (patch: lingua `it`, badge «Sincronizzazione non riuscita», config host) |
+| `host/` | provider Approva/Rifiuta, CSS, JSON vuoto di riserva |
+| `bridge/` | Worker Cloudflare (`src/`), migrazioni D1 (`migrations/`), test (`test/`), script (`scripts/`), `wrangler.jsonc` |
+| `cli/office` | CLI senza dipendenze (Node ≥ 18) |
+
+## Test in locale
+
+```bash
+cd bridge && npm install
+npm test                      # 15 test: schema, eventi, approvazioni, webhook, Access, Chrome headless
+npx wrangler d1 migrations apply DB --local && npx wrangler dev   # http://127.0.0.1:8787
+```
+
+## Pubblicare (comandi esatti)
+
+Prerequisiti, una volta sola, dal tuo account Cloudflare:
+1. Apri **Workers & Pages** (https://dash.cloudflare.com/?to=/:account/workers-and-pages): crea il sottodominio `workers.dev`.
+2. Apri **Zero Trust** (https://one.dash.cloudflare.com), scegli un nome del team (es. `alexcristea`) e il piano **Free**
+   (può chiedere una carta, non addebita nulla fino a 50 utenti).
+
+Poi, dal box, con `CLOUDFLARE_API_TOKEN` nell'ambiente (account `f4fe459d114e11aa6c58a36d6ad0d11d`):
+
+```bash
+cd bridge
+node scripts/gen-tokens.mjs staging && node scripts/gen-tokens.mjs production   # già fatto: crea i token fuori da git
+scripts/deploy.sh staging        # test + migrazioni D1 + deploy + secret TOKEN_<AGENTE>
+scripts/deploy.sh production
+# Access: solo alexcristeatrading@icloud.com; bypass (token Bearer) su /api/events, /api/ack, /api/health
+node scripts/setup-access.mjs production my-ai-company-office.<TUO-SOTTODOMINIO>.workers.dev alexcristeatrading@icloud.com
+# stampa ACCESS_TEAM_DOMAIN e ACCESS_AUD: scrivili in wrangler.jsonc (env.production.vars) e ripubblica
+scripts/deploy.sh production
+# URL del ponte per la CLI:
+sed -i 's#"bridgeUrl": ""#"bridgeUrl": "https://my-ai-company-office.<TUO-SOTTODOMINIO>.workers.dev"#' ~/.config/my-ai-company/office.json
+office health
+```
+
+Finché `ACCESS_TEAM_DOMAIN` / `ACCESS_AUD` non sono impostati il Worker **blocca** `/office.json` e `/api/answers` (503):
+la dashboard non è mai pubblica né scrivibile da estranei. Gli agenti scrivono solo con il loro token.
+
+### Segreti
+
+| Segreto | Dove | Note |
+|---|---|---|
+| `CLOUDFLARE_API_TOKEN` | ambiente del box | permessi: Workers Scripts Edit, D1 Edit, Access: Apps and Policies Edit, Access: Organizations, Identity Providers, and Groups Read |
+| `TOKEN_<AGENTE>` (9) | secret del Worker + `~/.config/my-ai-company/office.json` (chmod 600) | un token per agente; `TOKEN_DIRECTOR` può scrivere per tutti |
+| `WEBHOOK_<AGENTE>` (9) | secret del Worker, file `~/.config/my-ai-company/<env>.webhooks.json` | URL https del webhook della routine di quell'agente |
+| `WEBHOOK_AUTH_<AGENTE>` | opzionale | se il webhook vuole un Bearer |
+
+`ACCESS_TEAM_DOMAIN` e `ACCESS_AUD` non sono segreti: stanno in `wrangler.jsonc`.
+Sostituire un token: `node scripts/gen-tokens.mjs production --rotate` e di nuovo `scripts/deploy.sh production`.
+Se il box viene sostituito, `~/.config/my-ai-company/` va rigenerato (rotate + deploy); lo stato vero sta in D1.
+
+## Come ogni agente usa la CLI `office`
+
+Installata in `~/.local/bin/office`. Legge `BRIDGE_URL` e il token da variabili d'ambiente (`OFFICE_TOKEN`,
+`OFFICE_TOKEN_<AGENTE>`) oppure da `~/.config/my-ai-company/office.json` (`OFFICE_CONFIG` per cambiare percorso).
+
+```bash
+office status developer working --task tj-001 "Analisi codice" --project trading-journal
+office progress developer tj-001 0.4 --note "12/30 file"
+office ask developer tj-001 "Apro la PR #12? [Approva / Rifiuta]"     # stampa confirmId
+office stuck developer tj-001 "Manca accesso al repo"
+office done developer tj-001
+office idle developer
+office ack developer <confirmId> seen        # poi: handled
+office health
+```
+Progetti validi: `ai-company`, `trading-journal`, `saas`, `marketing-launch`, `personal`.
+Un agente `working` senza eventi da 2 h compare come «Bloccato» (stato derivato e dichiarato).
+
+## Messaggio da inviare a ogni agente (sostituisci `<agente>`)
+
+> **Ufficio virtuale — come riportare lo stato**
+> Alex segue il lavoro di tutti nella dashboard My AI Company (Visual Office). Usa la CLI `office` sul box con il tuo id
+> (`<agente>`: director, developer, inspector, trader, creative, marketing, licensing, strategist, assistant).
+> Il token è già in `~/.config/my-ai-company/office.json`: non stamparlo e non metterlo in chat o nei commit.
+>
+> 1. Quando inizi un lavoro: `office status <agente> working --task <id-task> "Titolo breve" --project <progetto>`. L'id task è tuo e stabile (es. `dev-001`).
+> 2. Mentre avanzi: `office progress <agente> <id-task> 0.4 --note "cosa hai fatto"`. Mai percentuali inventate: solo avanzamento reale.
+> 3. Se ti serve un via libera di Alex (produzione, cancellazioni, spese, pubblicazioni, dati sensibili, azioni irreversibili):
+>    `office ask <agente> <id-task> "Domanda chiara? [Approva / Rifiuta]"` e **fermati su quel punto**. Ricorda il `confirmId` stampato.
+> 4. La risposta ti arriva come messaggio di risveglio (webhook della tua routine) con `confirmId`, decisione (APPROVATA / RIFIUTATA / COMMENTO) e nota.
+>    Appena la leggi: `office ack <agente> <confirmId> seen`. Dopo averla eseguita: `office ack <agente> <confirmId> handled`.
+>    Se è un rifiuto, non eseguire l'azione e dimmi cosa farai invece.
+> 5. Bloccato: `office stuck <agente> <id-task> "motivo"`. Finito e verificato: `office done <agente> <id-task>`. Nessun incarico: `office idle <agente>`.
+> 6. Niente attività simulate: segnala solo ciò che stai davvero facendo. Se la CLI dà errore, riprova una volta e poi avvisa Socio Supremo.
+>
+> Le azioni rischiose passano comunque anche dalle approvazioni di Grok Bot.
+
+Per far arrivare le risposte: crea per ogni agente una routine con trigger webhook, copia l'URL nel file
+`~/.config/my-ai-company/<env>.webhooks.json` come `{"WEBHOOK_DEVELOPER": "https://..."}` e ripubblica
+(`scripts/deploy.sh <env>`). Il ponte invia JSON con `confirmId`, `decision`, `note`, `question`, `taskId` e un campo
+`message` già pronto da leggere. Se la consegna fallisce: 3 tentativi, poi stato «Invio non riuscito» e un nuovo tentativo ogni
+5 minuti (max 12); Alex può anche rispondere di nuovo dalla dashboard. *Il formato esatto del trigger webhook delle routine
+Grok Bot non è stato verificato: va provato con una consegna reale.*
+
+## Limiti noti
+
+- I token per agente danno tracciabilità, non isolamento forte: il box è condiviso.
+- I task `done` più vecchi di 30 giorni e oltre 40 per agente non compaiono in `office.json` (restano nel log).
+- `events` è append-only (trigger SQL); backup di D1: `npx wrangler d1 export DB --env production --remote --output backup.sql`.
