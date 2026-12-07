@@ -148,3 +148,45 @@ office say <agente> "testo" [--to alex|sviluppo|business|<agente>]
 I gruppi `sviluppo` e `business` sono «Sviluppo Trading Journal» e «Business e Lancio».
 `office say` scrive solo sulla dashboard (non chiama il webhook). Il webhook riceve solo i messaggi di Alex dalla chat e le risposte Approva/Rifiuta.
 Le chiamate vocali dalla dashboard non sono previste.
+
+## Schermo live degli agenti (scheda «Schermo live» nel pannello agente)
+
+Nel pannello di un agente c’è la scheda **Schermo live**: l’ultimo fotogramma del desktop dell’agente
+(JPEG 1280 px, qualità ~60, ricaricato ogni ~10 s, «aggiornato N s fa») e sotto il feed **Attività** con gli
+ultimi eventi/note reali dell’agente (stato, avanzamento, richieste di approvazione, documenti). Niente è simulato.
+Testi senza anteprima: «agente inattivo» (non sta lavorando) oppure «nessuna anteprima: l'agente non sta usando il suo desktop».
+Sotto la riga c’è il motivo reale (nessun display associato / servizio non attivo / nessun frame recente).
+
+**Come funziona**
+- Servizio sul computer (`box/screen-uploader.mjs`): ogni 10 s chiede al bridge quali agenti sono `working`; per quelli con un
+  display **associato** cattura un JPEG con `ffmpeg x11grab`, salta i frame identici (hash; ogni 30 s solo un «touch») e lo invia a
+  `POST /api/ingest/screen` (bearer `SCREEN_UPLOAD_TOKEN`, un segreto separato dai token degli agenti).
+- Il bridge tiene **solo l’ultimo frame per agente** (D1, nessuno storico), rifiuta i frame di agenti non `working`, lo cancella quando
+  l’agente smette di lavorare e il cron lo elimina comunque dopo 15 min. Frame e feed si vedono solo dietro Cloudflare Access
+  (`/api/screens`, `/api/screens/<agente>.jpg`, `/api/activity`); solo `/api/ingest/*` è fuori da Access ed è protetto dal bearer.
+- Nei metadati ci sono solo agente, display, dimensioni e orari: mai segreti.
+
+**Quale display è di quale agente (mai a caso)**
+Su questo computer i desktop sono «finestre» (`:1`, `:2`, `:4`, `:7`, `:8`…) assegnate dinamicamente alle sessioni; non esiste una tabella
+agente → display. L’unica prova affidabile è il `$DISPLAY` della shell dell’agente stesso. Quindi l’agente, all’inizio del lavoro, lancia:
+
+```bash
+office screen claim developer     # registra $DISPLAY di questa shell come desktop di «developer» (valido 6 ore)
+office screen show                # mostra l’associazione corrente
+office screen release developer   # la toglie
+```
+
+Il file è `~/.config/my-ai-company/screen-map.json` (chmod 600). Un display rivendicato da due agenti è ambiguo e viene saltato; un claim scaduto
+o di un display inesistente viene ignorato. Gli agenti senza display associato mostrano solo il feed Attività.
+
+**Servizio in background**
+
+```bash
+box/screen-uploader.sh start      # nohup + pidfile + riavvio automatico (loop con attesa di 5 s)
+box/screen-uploader.sh status
+box/screen-uploader.sh logs       # righe JSON senza segreti
+box/screen-uploader.sh stop       # ferma loop e uploader
+```
+
+Stato in `~/.local/state/my-ai-company/` (`screen-uploader.production.pid` / `.log`, log ruotato a 1 MB). Config con il token in
+`~/.config/my-ai-company/screen-uploader.json` (chmod 600, fuori da git). Se il computer viene sostituito, il servizio va riavviato con `start`.

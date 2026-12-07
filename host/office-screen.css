@@ -1,0 +1,16 @@
+/* My AI Company: "Schermo live" tab (live desktop frame + activity feed). */
+.scr-frame{background:#0f1722;border-radius:10px;overflow:hidden;min-height:150px;display:flex;align-items:center;justify-content:center;border:1px solid #d5deea}
+.scr-frame img{display:block;width:100%;height:auto}
+.scr-frame.empty{background:#f3f6fa;min-height:120px}
+.scr-none{padding:24px 16px;text-align:center;color:#5b6a82;font-size:13px}
+.scr-cap{margin-top:6px;font-size:12px;color:#33415c}.scr-info{font-size:11px;color:#5b6a82;margin-top:2px}.scr-err{font-size:11px;color:#c0392b;min-height:0}
+.scr-h{margin:14px 0 6px;font-size:13px}
+.scr-feed{display:flex;flex-direction:column;gap:6px}
+.scr-it{font-size:12px;line-height:1.35;padding:6px 8px;border-radius:8px;background:#f3f6fa;border-left:3px solid #c9d5e6;word-break:break-word}
+.scr-it.stale{opacity:.6}
+.scr-t{color:#5b6a82;margin-right:6px;font-variant-numeric:tabular-nums}.scr-k{font-weight:700;margin-right:6px}.scr-b{color:#1f2d46}.scr-s{color:#8a97ab;margin-left:6px}
+.scr-k.k-error{color:#c0392b}.scr-k.k-confirm{color:#b9770e}.scr-k.k-done{color:#1e8449}
+#p-tabs i:empty{display:none}
+/* five tabs must fit the panel: smaller padding, no wrapping, wrap on a second row if still too narrow */
+#p-tabs{flex-wrap:wrap;gap:0}
+#p-tabs button{padding:8px 7px;white-space:nowrap;font-size:12px;flex:0 0 auto}

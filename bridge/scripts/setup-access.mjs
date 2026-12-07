@@ -4,7 +4,7 @@
 // refused, the team domain is taken from the Access login redirect after the app is created).
 // Usage: node scripts/setup-access.mjs <staging|production> <worker-hostname> [email]
 // Creates: 1 self-hosted app on the whole hostname (allow only <email>) and bypass apps for
-// /api/events, /api/ack, /api/health, /api/messages (the Worker checks the agent bearer token itself).
+// /api/events, /api/ack, /api/health, /api/messages, /api/ingest/* (screen uploader; the Worker checks the agent bearer token itself).
 // Staging also bypasses /api/answers so end-to-end tests can post Approva/Rifiuta with a bearer token.
 // Idempotent. Prints ACCESS_TEAM_DOMAIN and ACCESS_AUD, no secrets.
 const DEFAULT_EMAILS = ['alexcristeatrading@icloud.com', 'senseialexplaystation@gmail.com'];
@@ -88,12 +88,14 @@ async function ensure(name, domain, policies) {
 const allow = [{ name: 'Solo Alex', decision: 'allow', include: emails.map((email) => ({ email: { email } })), precedence: 1 }];
 const bypass = [{ name: 'Bearer token (controllato dal Worker)', decision: 'bypass', include: [{ everyone: {} }], precedence: 1 }];
 const main = await ensure(label, host, allow);
-for (const p of ['/api/events', '/api/ack', '/api/health', '/api/messages']) {
+for (const p of ['/api/events', '/api/ack', '/api/health', '/api/messages', '/api/ingest/*']) {
   await ensure(`${label} bypass ${p}`, host + p, bypass);
 }
 // Staging only: agent bearer tokens may call /api/answers for verified end-to-end tests. Production stays Access-only.
 if (env === 'staging') {
   await ensure(`${label} bypass /api/answers`, host + '/api/answers', bypass);
+  // same for the live-screen viewing endpoints (tests fetch them with an agent token; production keeps them Access-only)
+  for (const p of ['/api/screens', '/api/screens/*', '/api/activity']) await ensure(`${label} bypass ${p}`, host + p, bypass);
 }
 
 

@@ -5,6 +5,8 @@
      POST /api/answers   Approva / Rifiuta from the dashboard              Cloudflare Access
      POST /api/events    agent state change                                agent bearer token (Access bypass on this path)
      POST /api/ack       agent: answer seen / handled                      agent bearer token (Access bypass on this path)
+     POST|DELETE /api/ingest/screen, GET /api/ingest/targets, POST /api/ingest/screen-map   screen uploader bearer (Access bypass on /api/ingest)
+     GET  /api/screens, /api/screens/<agent>.jpg, /api/activity?agent=   live screen + activity feed          Cloudflare Access
      GET  /api/health    monitoring                                        Cloudflare Access or any agent token
    Cron (every 5 min): retries undelivered answers. */
 import { HttpError, json } from './util.js';
@@ -12,6 +14,7 @@ import { requireAccess, agentFromBearer } from './auth.js';
 import { postEvent } from './events.js';
 import { buildOffice } from './office.js';
 import { listAnswers, postAnswer, postAck, retryDeliveries } from './answers.js';
+import { ingestScreen, ingestTargets, ingestMap, listScreens, screenImage, activity, pruneScreens } from './screens.js';
 import { listMessages, postMessage, sayFromAgent, retryMessages } from './messages.js';
 
 /* On staging only, a valid agent bearer token may call the dashboard POSTs (used for verified end-to-end tests). Production always requires Access. */
@@ -66,6 +69,13 @@ async function route(req, env, ctx) {
     }
     throw new HttpError(405, 'Metodo non consentito');
   }
+  if (p === '/api/ingest/screen') return ingestScreen(req, env);
+  if (p === '/api/ingest/targets') return ingestTargets(req, env);
+  if (p === '/api/ingest/screen-map') return ingestMap(req, env);
+  if (p === '/api/screens') { if (m !== 'GET') throw new HttpError(405, 'Metodo non consentito'); await requireAccessOrStagingToken(env, req); return listScreens(env); }
+  { const sm = /^\/api\/screens\/([A-Za-z0-9._:-]+)\.jpg$/.exec(p);
+    if (sm) { if (m !== 'GET') throw new HttpError(405, 'Metodo non consentito'); await requireAccessOrStagingToken(env, req); return screenImage(env, sm[1]); } }
+  if (p === '/api/activity') { if (m !== 'GET') throw new HttpError(405, 'Metodo non consentito'); await requireAccessOrStagingToken(env, req); return activity(env, url.searchParams.get('agent')); }
   if (p === '/api/events') { if (m !== 'POST') throw new HttpError(405, 'Metodo non consentito'); return postEvent(req, env); }
   if (p === '/api/ack') { if (m !== 'POST') throw new HttpError(405, 'Metodo non consentito'); return postAck(req, env); }
   if (p === '/api/health') {
@@ -92,6 +102,7 @@ export default {
     ctx.waitUntil(Promise.all([
       retryDeliveries(env).then((r) => console.log('retryDeliveries', JSON.stringify(r))),
       retryMessages(env).then((r) => console.log('retryMessages', JSON.stringify(r))),
+      pruneScreens(env).then((r) => console.log('pruneScreens', JSON.stringify(r))),
     ]));
   },
 };

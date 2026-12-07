@@ -1,5 +1,5 @@
 /* Grokbot Visual Office UI: top bar, side panel (正在做 / 已完成 / 待你确认), toast. Plain DOM, all text escaped.
- * Modified for My AI Company (2026-12-07): sync-failure badge, Italian dates/lang, Documenti tab for agent artifacts. */
+ * Modified for My AI Company (2026-12-07): sync-failure badge, Italian dates/lang, Documenti tab for agent artifacts, Schermo live tab (host/office-screen.js). */
 (function (PO) {
   var $ = function (id) { return document.getElementById(id); };
   var esc = function (s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); };
@@ -76,11 +76,12 @@
     done.sort(function (p, q) { return ts(q[1].doneAt || q[1].updatedAt) - ts(p[1].doneAt || p[1].updatedAt); });
     docs.sort(function (p, q) { return ts(q[1].createdAt) - ts(p[1].createdAt); });
     var tab = UI.state.tab || (conf.length && !team ? 'conf' : 'now'); UI.state.tab = tab;
-    $('p-tabs').innerHTML = [['now', t('now'), now.length], ['done', t('done'), done.length], ['conf', t('confirm'), conf.length], ['docs', t('docs'), docs.length]].map(function (k) {
+    $('p-tabs').innerHTML = [['now', t('now'), now.length], ['done', t('done'), done.length], ['conf', t('confirm'), conf.length], ['docs', t('docs'), docs.length]].concat(!team && PO.screen ? [['live', t('screenTab'), '']] : []).map(function (k) {
       return '<button data-tab="' + k[0] + '" class="' + (tab === k[0] ? 'on' : '') + '">' + esc(k[1]) + '<i class="' + (k[0] === 'conf' && k[2] ? 'red' : '') + '">' + k[2] + '</i></button>'; }).join('');
     var h = '';
     if (tab === 'now') h = now.length ? now.map(function (p) { return taskItem(p[0], p[1], team); }).join('') : '<div class="emp">' + esc(t('nothingNow')) + '</div>';
     else if (tab === 'done') h = done.length ? done.slice(0, UI.state.more).map(function (p) { return taskItem(p[0], p[1], team); }).join('') + (done.length > UI.state.more ? '<button class="more">' + esc(t('more', { n: Math.min(30, done.length - UI.state.more) })) + '</button>' : '') : '<div class="emp">' + esc(t('nothingDone')) + '</div>';
+    else if (tab === 'live' && !team && PO.screen) h = '<div id="scr-mount"></div>';
     else if (tab === 'docs') {
       h = docs.length ? docs.map(function (p) {
         var x = p[1], href = esc(x.url || ''), safe = /^(https?:|\/)/i.test(x.url || '') ? href : '';
@@ -100,6 +101,7 @@
     }
     var body = $('p-body'), keep = UI.state.lastKey === sel.type + sel.id + tab ? body.scrollTop : 0; UI.state.lastKey = sel.type + sel.id + tab;
     body.innerHTML = h; body.scrollTop = keep;
+    if (tab === 'live' && !team && PO.screen) PO.screen.mount($('scr-mount'), sel.id);
     body.querySelectorAll('details.answered').forEach(function (det) { det.ontoggle = function () { UI.state[det.classList.contains('closedq') ? 'clsOpen' : 'ansOpen'] = det.open; }; });
     $('p-tabs').querySelectorAll('button').forEach(function (b) { b.onclick = function () { UI.state.tab = b.dataset.tab; UI.renderPanel(); }; });
     var more = $('p-body').querySelector('.more'); if (more) more.onclick = function () { UI.state.more += 30; UI.renderPanel(); };

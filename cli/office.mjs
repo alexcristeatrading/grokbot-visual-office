@@ -11,18 +11,19 @@
  *   office health   [<agent>]
  *   office artifact <agent> "<titolo>" <url> [--kind link|document|file|image]
  *   office say      <agent> "testo" [--to alex|sviluppo|business|<agente>]
+ *   office screen   claim|release|show <agent>     (live desktop preview: claim = "my current desktop ($DISPLAY) is this agent's"; run it from the agent's OWN shell)
  *   Common: --subtasks '[{"title":"...","status":"done"}]'  --dry-run  --json
  *
  * Config (env wins over file): BRIDGE_URL, OFFICE_TOKEN (token of this agent) or OFFICE_TOKEN_<AGENT>,
  * OFFICE_CONFIG (default ~/.config/my-ai-company/office.json, chmod 600, outside git):
  *   { "bridgeUrl": "https://...", "tokens": { "developer": "..." } }
  * Events are retried (same eventId, the bridge deduplicates) on network errors and 5xx. Exit codes: 0 ok, 1 error, 2 usage. */
-import { readFileSync, statSync } from 'node:fs';
+import { readFileSync, statSync, writeFileSync, renameSync, existsSync, mkdirSync } from 'node:fs';
 import { homedir } from 'node:os';
-import { join } from 'node:path';
+import { join, dirname } from 'node:path';
 import { randomUUID } from 'node:crypto';
 
-const USAGE = readFileSync(new URL(import.meta.url), 'utf8').split('\n').slice(2, 20).map((l) => l.replace(/^ \*\s?/, '')).join('\n');
+const USAGE = readFileSync(new URL(import.meta.url), 'utf8').split('\n').slice(2, 22).map((l) => l.replace(/^ \*\s?/, '')).join('\n');
 const die = (msg, code = 1) => { process.stderr.write('office: ' + msg + '\n'); process.exit(code); };
 
 function parse(argv) {
@@ -121,10 +122,31 @@ export function buildEvent(cmd, pos, opt) {
   }
 }
 
+/* live screen: the display of the shell that runs `office screen claim <agent>` is recorded as that agent's desktop (evidence: $DISPLAY of its own session).
+   The uploader (box/screen-uploader.mjs) reads this file; claims expire after 6 h, so agents re-claim at the start of each job. */
+function screenCmd(sub, agent, opt) {
+  const file = process.env.OFFICE_SCREEN_MAP || join(homedir(), '.config', 'my-ai-company', 'screen-map.json');
+  let map = {}; try { map = JSON.parse(readFileSync(file, 'utf8')); } catch (e) { if (e.code !== 'ENOENT') die('screen-map.json non leggibile: ' + e.message); }
+  if (sub === 'show') { process.stdout.write(JSON.stringify(agent ? { [agent]: map[agent] || null } : map, null, 2) + '\n'); return; }
+  if (!agent) die('uso: office screen claim|release|show <agente>', 2);
+  if (sub === 'claim') {
+    const display = opt.display || process.env.DISPLAY || '';
+    if (!/^:\d{1,3}$/.test(display)) die('nessun $DISPLAY locale (es. :2): questa shell non ha un desktop', 1);
+    if (!existsSync('/tmp/.X11-unix/X' + display.slice(1))) die(`il display ${display} non esiste su questa macchina`, 1);
+    map[agent] = { display, source: 'agent-claim', claimedAt: new Date().toISOString() };
+  } else if (sub === 'release') delete map[agent];
+  else die('uso: office screen claim|release|show <agente>', 2);
+  if (opt['dry-run']) { process.stdout.write(JSON.stringify(map, null, 2) + '\n'); return; }
+  mkdirSync(dirname(file), { recursive: true });
+  const tmp = file + '.' + process.pid; writeFileSync(tmp, JSON.stringify(map, null, 2) + '\n', { mode: 0o600 }); renameSync(tmp, file);
+  process.stdout.write(sub === 'claim' ? `ok: ${agent} -> display ${map[agent].display} (valido 6 ore; l'anteprima parte quando l'agente è "working")\n` : 'ok\n');
+}
+
 async function main() {
   const [cmd, ...rest] = process.argv.slice(2);
   const { pos, opt } = parse(rest);
   if (!cmd || opt.h || opt.help || cmd === 'help') { process.stdout.write(USAGE + '\n'); process.exit(cmd ? 0 : 2); }
+  if (cmd === 'screen') { screenCmd(pos[0], pos[1], opt); return; }
   const agent = pos[0];
   if (cmd !== 'health' && !agent) die('manca l\'agente (es. developer)', 2);
   const cfg = loadConfig(agent || 'director');
