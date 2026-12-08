@@ -245,15 +245,15 @@
     var safe = this._labelSafe();
     /* phones / narrow canvases only: desktop and wide tablets keep the original placement */
     if (this.cv.getBoundingClientRect().width <= 720) layoutLabels(items, safe, gap, dpr);
-    this.labelBoxes = items.map(function (it) { return { id: it.c.id, name: it.lines[0], x: it.sx, y: it.sy, w: it.w, h: it.h, moved: !!it.moved }; });
+    items.forEach(function (it) { it.lead = it.moved ? leaderAnchor(it, items, dpr) : null; });
+    this.labelBoxes = items.map(function (it) { return { id: it.c.id, name: it.lines[0], x: it.sx, y: it.sy, w: it.w, h: it.h, moved: !!it.moved,
+      lx: it.lead ? it.lead[0] : null, ly: it.lead ? it.lead[1] : null, lex: it.lead ? it.lead[2] : null, ley: it.lead ? it.lead[3] : null }; });
     this.labelSafe = safe;
     // leader lines first (under the tags)
     items.forEach(function (it) {
-      if (!it.moved) return;
-      var lx = Math.max(it.sx, Math.min(it.hx, it.sx + it.w)), ly = Math.max(it.sy, Math.min(it.hy, it.sy + it.h));
-      if (Math.hypot(lx - it.hx, ly - it.hy) < 6 * dpr) return;
+      if (!it.lead) return;
       x.save(); x.globalAlpha = 0.55; x.strokeStyle = '#25324a'; x.lineWidth = Math.max(1, dpr); x.setLineDash([3 * dpr, 3 * dpr]);
-      x.beginPath(); x.moveTo(lx, ly); x.lineTo(it.hx, it.hy); x.stroke(); x.restore();
+      x.beginPath(); x.moveTo(it.lead[0], it.lead[1]); x.lineTo(it.lead[2], it.lead[3]); x.stroke(); x.restore();
     });
     placed = [];
     items.forEach(function (it) {
@@ -284,7 +284,11 @@
       var rgt = (Math.min(r.right, cv.right) - cv.left) * dpr, b = (Math.min(r.bottom, cv.bottom) - cv.top) * dpr;
       if (rgt - l < 2 || b - t < 2) return;
       var wide = rgt - l > cw * 0.45, tall = b - t > ch * 0.45;
-      if (wide && t <= ch * 0.35 && b < ch * 0.6) safe.t = Math.max(safe.t, b + pad);                 // top bar / rooms bar
+      /* Always treat #top and #rooms as top obstacles (no height-fraction threshold). With the goals/perf
+         bottom sheet open the canvas is short (~370px) and #rooms sits past 35% of its height, which used
+         to leave AgencyBot under the rooms bar at 360x740. */
+      if (id === 'top' || id === 'rooms') { safe.t = Math.max(safe.t, b + pad); return; }
+      if (wide && t <= ch * 0.35 && b < ch * 0.6) safe.t = Math.max(safe.t, b + pad);                 // other top bars
       else if (wide && b >= ch * 0.65 && t > ch * 0.4) safe.b = Math.min(safe.b, t - pad);            // bottom sheet / hint
       else if (tall && l > cw * 0.4) safe.r = Math.min(safe.r, l - pad);                               // right side panel
       else if (tall && rgt < cw * 0.6) safe.l = Math.max(safe.l, rgt + pad);                           // left side panel
@@ -295,6 +299,31 @@
   function overlapArea(a, b, g) {
     var w = Math.min(a[0] + a[2] + g, b[0] + b[2] + g) - Math.max(a[0], b[0]), h = Math.min(a[1] + a[3] + g, b[1] + b[3] + g) - Math.max(a[1], b[1]);
     return w > 0 && h > 0 ? w * h : 0;
+  }
+  /* Leader line of a moved label (My AI Company 2026-12-08): starts on the label's own border at the point nearest the bot's
+     head; it is then CUT where it would enter another name tag (the head itself is never inside another tag, because the legacy
+     placement puts every tag above its own head). null = label is next to its bot, no line. */
+  function segRectEnter(x1, y1, x2, y2, r, m) {   // smallest t in [0,1] where the segment enters rect r expanded by m; null if none
+    var xmin = r[0] - m, ymin = r[1] - m, xmax = r[0] + r[2] + m, ymax = r[1] + r[3] + m, t0 = 0, t1 = 1, dx = x2 - x1, dy = y2 - y1;
+    var clip = function (pp, qq) { if (pp === 0) return qq >= 0; var t = qq / pp; if (pp < 0) { if (t > t1) return false; if (t > t0) t0 = t; } else { if (t < t0) return false; if (t < t1) t1 = t; } return true; };
+    if (clip(-dx, x1 - xmin) && clip(dx, xmax - x1) && clip(-dy, y1 - ymin) && clip(dy, ymax - y1)) return t0;
+    return null;
+  }
+  function leaderAnchor(it, items, dpr) {
+    var a = [Math.max(it.sx, Math.min(it.hx, it.sx + it.w)), Math.max(it.sy, Math.min(it.hy, it.sy + it.h))];
+    if (Math.hypot(a[0] - it.hx, a[1] - it.hy) < 6 * dpr) return null;
+    var ex = it.hx, ey = it.hy, L = Math.hypot(ex - a[0], ey - a[1]), tCut = 1;
+    items.forEach(function (o) {
+      if (o === it) return;
+      var t = segRectEnter(a[0], a[1], ex, ey, [o.sx, o.sy, o.w, o.h], dpr);
+      if (t != null && t < tCut) tCut = t;
+    });
+    if (tCut < 1) {                                   // stop a little before the other tag
+      var keep = Math.max(0, tCut - 3 * dpr / L);
+      ex = a[0] + (ex - a[0]) * keep; ey = a[1] + (ey - a[1]) * keep;
+      if (Math.hypot(ex - a[0], ey - a[1]) < 4 * dpr) return null;   // nothing meaningful left to draw
+    }
+    return [a[0], a[1], ex, ey];
   }
   function layoutLabels(items, safe, gap, dpr) {
     var n = items.length, i, j;

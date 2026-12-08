@@ -12,7 +12,7 @@ import { join } from 'node:path';
 import { startBridge, BRIDGE } from './helpers.mjs';
 const production = process.argv.includes('--production');
 const staging = process.argv.includes('--staging') || production;   // 'staging' = remote bridge mode (staging or production)
-const OUT = '/workspace/projects/my-ai-company/preview-shots';
+const OUT = process.env.SHOT_OUT || '/workspace/projects/my-ai-company/preview-shots';
 mkdirSync(OUT, { recursive: true });
 const B = await startBridge();
 if (!staging) execFileSync('npx', ['wrangler', 'd1', 'execute', 'DB', '--local', '--persist-to', B.persist, '--file', join(BRIDGE, 'seeds', 'friend-office.sql')], { cwd: BRIDGE, stdio: 'pipe' });
@@ -21,7 +21,10 @@ if (staging) { const c = JSON.parse(readFileSync(join(homedir(), production ? '.
 const browser = await puppeteer.launch({ executablePath: '/usr/bin/google-chrome', headless: true, args: ['--no-sandbox'] });
 const prefix = (production ? 'unified-prod' : staging ? 'unified-staging' : 'unified-local') + (process.env.SHOT_TAG ? '-' + process.env.SHOT_TAG : '');
 try {
-  for (const [vp, w, h, mobile] of [['desktop-1280x800', 1280, 800, false], ['phone-390x844', 390, 844, true]]) {
+  // SHOT_VIEWS="name:WxH[:mobile],..." adds or replaces the viewport list (e.g. phone-360x740:360x740:mobile,landscape-740x360:740x360:mobile)
+  const VIEWS = process.env.SHOT_VIEWS ? process.env.SHOT_VIEWS.split(',').map((v) => { const [n, wh, m] = v.split(':'); const [w, h] = wh.split('x').map(Number); return [n, w, h, m === 'mobile']; })
+    : [['desktop-1280x800', 1280, 800, false], ['phone-390x844', 390, 844, true]];
+  for (const [vp, w, h, mobile] of VIEWS) {
     for (const room of ['my', 'friend', 'hq']) {
       for (const panel of ['none', 'goals', 'perf']) {
         const p = await browser.newPage();
