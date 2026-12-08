@@ -15,7 +15,7 @@ import { fileURLToPath } from 'node:url';
 const env = process.argv[2];
 if (env !== 'staging' && env !== 'production') { console.error('uso: friend-agents.mjs <staging|production> [--rotate]'); process.exit(2); }
 const rotate = process.argv.includes('--rotate');
-const AGENTS = ['ab-grokbot', 'ab-minialexbot', 'ab-agencybot'];   // Friend Office, as decided on 2026-12-07 (only these three)
+const AGENTS = ['ab-grokbot', 'ab-minialexbot', 'ab-agencybot', 'ab-joedispenzabot', 'ab-jewbot'];   // Friend Office: 3 agents decided on 2026-12-07 + Joe Dispenza Bot and JewBot (added 2026-12-08)
 const BRIDGE = join(dirname(fileURLToPath(import.meta.url)), '..');
 const root = join(homedir(), '.config', 'my-ai-company');
 const dir = join(root, 'friend-agents');

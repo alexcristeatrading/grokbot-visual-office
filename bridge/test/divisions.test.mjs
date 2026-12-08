@@ -13,7 +13,7 @@ const sha = (t) => createHash('sha256').update(t).digest('hex');
 const office = async () => { const r = await fetch(B.base + '/office.json'); assert.equal(r.status, 200); const j = await r.json(); assert.ok(validateOffice(j), JSON.stringify(validateOffice.errors)); return j; };
 const agent = (o, id) => o.agents.find((a) => a.id === id);
 const req = (m, path, body, token) => fetch(B.base + path, { method: m, headers: { 'content-type': 'application/json', ...(token ? { authorization: 'Bearer ' + token } : {}) }, body: body ? JSON.stringify(body) : undefined });
-const FO = ['ab-grokbot', 'ab-minialexbot', 'ab-agencybot'];
+const FO = ['ab-grokbot', 'ab-minialexbot', 'ab-agencybot', 'ab-joedispenzabot', 'ab-jewbot'];
 
 before(async () => {
   W = await mockWebhook();
@@ -28,8 +28,8 @@ test('seed: two divisions with their own director and goal, two admin owners, fr
   const o = await office();
   assert.deepEqual(o.divisions.map((d) => [d.id, d.directorId, d.goal]), [['my-office', 'director', 'Sviluppo del sito'], ['friend-office', 'ab-grokbot', "Sviluppo dell'applicazione"]]);
   assert.deepEqual(o.owners.map((x) => [x.id, x.role]), [['alex-sensei', 'admin'], ['alex-bodiu', 'admin']]);
-  assert.equal(o.agents.length, 12);
-  assert.equal(new Set(o.agents.map((a) => a.id)).size, 12, 'each agent listed once');
+  assert.equal(o.agents.length, 14);
+  assert.equal(new Set(o.agents.map((a) => a.id)).size, 14, 'each agent listed once');
   for (const id of FO) { const a = agent(o, id); assert.equal(a.division, 'friend-office'); assert.equal(a.connection, 'not_connected'); assert.equal(a.status, 'offline'); assert.equal(a.currentTask, null); }
   assert.equal(agent(o, 'developer').division, 'my-office'); assert.equal(agent(o, 'developer').connection, undefined);
   assert.deepEqual(o.usage, []);
@@ -91,7 +91,7 @@ test('knowledge: friend shares objectives/progress only, secrets refused, versio
   assert.equal((await req('POST', '/api/knowledge', { kind: 'progress', title: 'chiave', body: 'api_key=abcdef1234567890' }, tokenOf('ab-minialexbot'))).status, 422);
   assert.equal((await req('POST', '/api/knowledge', { id: 'kb-fo-obj', kind: 'decision', title: 'Presa', body: 'tentativo' }, tokenOf('developer'))).status, 403, 'cannot overwrite another division entry');
   assert.equal((await req('POST', '/api/knowledge', { kind: 'decision', title: 'Stack del sito', body: 'Cloudflare Workers e D1' }, tokenOf('developer'))).status, 200);
-  const s = cli(B.base, 'developer', ['kb', 'search', 'developer', 'palette diario']); assert.equal(s.code, 0); assert.match(s.out, /kb-fo-obj v2 \[progress · friend-office · miniAlexBot\]/);
+  const s = cli(B.base, 'developer', ['kb', 'search', 'developer', 'palette diario']); assert.equal(s.code, 0); assert.match(s.out, /kb-fo-obj v2 \[progress · friend-office · ContentBot\]/);
   const all = await (await fetch(B.base + '/api/knowledge')).json(); assert.equal(all.items.length, 2);
   const v = JSON.parse(d1(B.persist, "SELECT COUNT(*) AS n FROM knowledge_versions WHERE knowledge_id = 'kb-fo-obj'"))[0].results[0].n; assert.equal(v, 2);
 });

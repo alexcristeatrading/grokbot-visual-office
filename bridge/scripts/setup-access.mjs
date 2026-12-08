@@ -7,7 +7,8 @@
 // /api/events, /api/ack, /api/health, /api/messages, /api/ingest/* (screen uploader; the Worker checks the agent bearer token itself).
 // Staging also bypasses /api/answers so end-to-end tests can post Approva/Rifiuta with a bearer token.
 // Idempotent. Prints ACCESS_TEAM_DOMAIN and ACCESS_AUD, no secrets.
-const DEFAULT_EMAILS = ['alexcristeatrading@icloud.com', 'senseialexplaystation@gmail.com'];
+// Both owners (Alex Sensei and Alex Bodiu): a rerun without extra emails must not drop Bodiu from the Access policy.
+const DEFAULT_EMAILS = ['alexcristeatrading@icloud.com', 'senseialexplaystation@gmail.com', 'alexbodiu98@gmail.com'];
 const [env, host, ...extra] = process.argv.slice(2);
 const emails = extra.length ? extra : DEFAULT_EMAILS;
 if (!env || !host) { console.error('uso: node scripts/setup-access.mjs <staging|production> <hostname> [email ...]'); process.exit(2); }
