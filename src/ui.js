@@ -103,11 +103,15 @@
         return (same ? '' : (i ? '</div>' : '') + '<div class="it q">' + (team ? '<span class="agt" style="--c:' + esc(p[0].color || '#89a') + '">' + esc(p[0].name) + '</span>' : '') + '<div class="tn">' + esc(p[1].title) + '</div>') +
           '<div class="qq">❓ ' + esc(c.question) + (r ? ' <span class="rflag r-' + esc(r.state) + (r.stored ? ' r-stored' : '') + '">' + esc(flagOf(r)) + '</span>' : '') +
           (stored ? '<div class="rans">' + esc(t('yourAnswer')) + ' <b>' + esc(r.text) + '</b></div>' : '') +
+          (r && r.notice && !(R && R.box) ? '<div class="rnotice" role="alert">' + esc(t('answerLocked')) + '</div>' : '') +
           (R && R.box ? R.box(p[0], p[1], c) : app.cfg.onConfirm ? '<br><button class="ans" data-k="' + pre + i + '">' + esc(t('answer')) + '</button>' : '') + '</div>'; };
       h = conf.length ? conf.map(function (p, i) { return qItem(p, i, conf, 'p'); }).join('') + '</div>' : '<div class="emp">' + esc(t('nothingConfirm')) + '</div>';
       if (cls.length) h += '<details class="answered closedq"' + (UI.state.clsOpen ? ' open' : '') + '><summary>' + esc(t('closedN', { n: cls.length })) + '</summary>' + cls.map(function (p, i) { return qItem(p, i, cls, 'c'); }).join('') + '</div></details>';
-      var undelivered = ans.some(function (p) { var r = p[2].reply; return r && r.state === 'failed' && r.stored; });
-      if (ans.length) h += '<details class="answered"' + (UI.state.ansOpen || (undelivered && UI.state.ansOpen !== false) ? ' open' : '') + '><summary>✓ ' + esc(t('answeredN', { n: ans.length })) + '</summary>' + ans.map(function (p, i) { return qItem(p, i, ans, 'a'); }).join('') + '</div></details>';
+      /* open the answered list when it holds a recorded-but-undelivered answer or a refused change (409 notice); once it has
+         been opened automatically for a given set of such answers, a manual close by the user is respected */
+      var attention = ans.filter(function (p) { var r = p[2].reply; return r && ((r.state === 'failed' && r.stored) || r.notice); }).map(function (p) { return p[2].id; }).join(',');
+      if (attention && attention !== UI.state.ansAuto) { UI.state.ansAuto = attention; UI.state.ansOpen = true; }
+      if (ans.length) h += '<details class="answered"' + (UI.state.ansOpen ? ' open' : '') + '><summary>✓ ' + esc(t('answeredN', { n: ans.length })) + '</summary>' + ans.map(function (p, i) { return qItem(p, i, ans, 'a'); }).join('') + '</div></details>';
     }
     var body = $('p-body'), keep = UI.state.lastKey === sel.type + sel.id + tab ? body.scrollTop : 0; UI.state.lastKey = sel.type + sel.id + tab;
     body.innerHTML = h; body.scrollTop = keep;
