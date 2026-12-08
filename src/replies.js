@@ -25,7 +25,7 @@
         status: function (a, t, c) { return got[c.id] ? { state: got[c.id].state } : null; },
         busy: function () { var e = document.activeElement; return !!(e && e.closest && e.closest('.rbox')); },
         box: function (a, t, c) { var T = PO.i18n.t;
-          return '<div class="rbox" data-cid="' + esc(c.id) + '"><textarea rows="1" placeholder="' + esc(T('replyPh')) + '"></textarea><div class="rr"><button data-rsend>' + esc(T('send')) + '</button></div></div>'; } };
+          return '<div class="rbox" data-cid="' + esc(c.id) + '"><textarea rows="1" placeholder="' + esc(T('replyPh')) + '"></textarea><div class="rr"><button type="button" data-rsend>' + esc(T('send')) + '</button></div></div>'; } };
     },
     http: function (o) {
       var srv = null, local = {}, subs = [], LK = 'gvo.replies';
@@ -33,13 +33,26 @@
       var save = function () { try { localStorage.setItem(LK, JSON.stringify(local)); } catch (e) {} };
       var emit = function () { subs.forEach(function (f) { try { f(); } catch (e) {} }); };
       var cred = o.credentials || 'same-origin', H = Object.assign({ 'Content-Type': 'application/json' }, o.headers || {});
-      async function post(x) {
+      /* My AI Company (2026-12-08): errors of a refused POST (409 = the request already has a delivered answer) are kept per
+         confirmId and shown in the panel; after every POST that reached the server the answer list is re-read, and re-read again
+         a few seconds later because the bridge marks a failed webhook delivery (401) only after its inline retries (~7 s). */
+      var errors = {}, followUps = [2500, 6000, 10000];
+      function scheduleFollowUps() { followUps.forEach(function (ms) { setTimeout(function () { sync(true); }, ms); }); }
+      async function post(x, fromSync) {
+        var cid = x.body && x.body.confirmId, code = 0;
         try { var r = await fetch(o.post, { method: 'POST', credentials: cred, headers: H, body: JSON.stringify(x.body) });
-          x.state = r.ok ? 'answered' : r.status >= 400 && r.status < 500 ? 'failed' : 'sending'; } catch (e) { x.state = 'sending'; }
-        save(); emit();
+          code = r.status;
+          x.state = r.ok ? 'answered' : r.status >= 400 && r.status < 500 ? 'failed' : 'sending';
+          if (r.status === 409) { var j = null; try { j = await r.json(); } catch (e) {} x.rejected = true;
+            errors[cid] = { status: 409, message: (j && j.error) || '' }; }
+          else if (r.ok) delete errors[cid];
+        } catch (e) { x.state = 'sending'; }
+        save();
+        if (!fromSync && code && code < 500 && o.list) { await sync(true); if (code !== 409) scheduleFollowUps(); }
+        else emit();
       }
-      async function sync() {
-        for (var k in local) if (local[k].state === 'sending') await post(local[k]);
+      async function sync(noRetry) {
+        if (!noRetry) for (var k in local) if (local[k].state === 'sending') await post(local[k], true);
         if (!o.list) return;
         try { var r = await fetch(o.list + (o.list.indexOf('?') < 0 ? '?' : '&') + 't=' + Date.now(), { credentials: cred, headers: o.headers || {}, cache: 'no-store' });
           if (!r.ok) return; var j = await r.json(), m = {};
@@ -55,11 +68,23 @@
       });
       return {
         sync: sync, onChange: function (f) { subs.push(f); },
-        status: function (a, t, c) { var l = local[c.id]; if (l && (l.state === 'sending' || l.state === 'failed')) return { state: l.state }; return (srv && srv[c.id]) || (l ? { state: l.state } : null); },
-        busy: function () { var e = document.activeElement; return !!(e && e.closest && e.closest('.rbox')) || [].some.call(document.querySelectorAll('.rbox textarea'), function (t) { return t.value.trim(); }); },
+        /* Modified for My AI Company (2026-12-07): the server is authoritative once it has the answer. A local 'failed'
+           (this browser's POST was refused, e.g. 409) no longer hides the stored answer; a server 'failed' means the answer
+           IS stored but its delivery to the agent's webhook failed (returned with stored:true and the stored text). */
+        status: function (a, t, c) { var l = local[c.id], s = srv && srv[c.id], out;
+          if (l && l.state === 'sending') out = { state: 'sending' };
+          else if (s) out = Object.assign({}, s, s.state === 'failed' ? { stored: true } : {});
+          else { out = l && l.state === 'failed' && !l.rejected ? { state: 'failed' } : l && l.state !== 'failed' ? { state: l.state } : null;
+            if (out && l && l.state === 'answered' && l.body && l.body.text) out.text = l.body.text; }   // a change not yet re-read from the server
+          if (errors[c.id]) out = Object.assign({}, out || {}, { notice: errors[c.id] });
+          return out; },
+        error: function (c) { return errors[c.id] || null; },
+        /* busy = the user is typing a note. A focused Approva / Rifiuta button (it keeps focus after the click) must not block
+           the panel redraw, otherwise the new state only appears after a click elsewhere or a reload. */
+        busy: function () { var e = document.activeElement; return !!(e && e.tagName === 'TEXTAREA' && e.closest && e.closest('.rbox')) || [].some.call(document.querySelectorAll('.rbox textarea'), function (t) { return t.value.trim(); }); },
         box: function (a, t, c) { var T = PO.i18n.t;
           return '<div class="rbox" data-cid="' + esc(c.id) + '" data-ag="' + esc(a.id) + '" data-tid="' + esc(t.id) + '" data-tk="' + esc(t.title) + '" data-q="' + esc(c.question) + '"><textarea rows="1" placeholder="' + esc(T('replyPh')) + '"></textarea>' +
-            '<div class="rr"><button data-rsend>' + esc(T('send')) + '</button></div></div>'; }
+            '<div class="rr"><button type="button" data-rsend>' + esc(T('send')) + '</button></div></div>'; }
       };
     }
   };

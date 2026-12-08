@@ -17,10 +17,19 @@
     box.querySelectorAll('[data-rsend]').forEach(function (x) { x.disabled = true; });
   }, true);
   var base = PO.replies.http(rc);
+  var recorded = function (c) { var r = c && c.reply; return !!(r && r.text && (r.stored || r.state === 'answered' || r.state === 'seen' || r.state === 'handled')); };
+  /* the bridge accepts a new answer only while the stored one is 'failed' (recorded, delivery to the agent failed); any other
+     recorded answer gets 409, so "Cambia risposta" is offered only for recorded-but-undelivered answers */
+  var changeable = function (c) { var r = c && c.reply; return !!(r && r.state === 'failed' && r.stored); };
   cfg.replies = Object.assign({}, base, {
+    /* A request that already has a recorded answer no longer shows Approva / Rifiuta straight away (a second click could
+       silently replace the recorded decision, e.g. Approva -> Rifiuta): the buttons sit behind "Cambia risposta". */
     box: function (a, t, c) { var T = PO.i18n.t;
-      return '<div class="rbox" data-cid="' + esc(c.id) + '" data-ag="' + esc(a.id) + '" data-tid="' + esc(t.id) + '" data-tk="' + esc(t.title) + '" data-q="' + esc(c.question) + '">' +
+      var inner = '<div class="rbox" data-cid="' + esc(c.id) + '" data-ag="' + esc(a.id) + '" data-tid="' + esc(t.id) + '" data-tk="' + esc(t.title) + '" data-q="' + esc(c.question) + '">' +
         '<textarea rows="1" placeholder="' + esc(T('notePh')) + '"></textarea>' +
-        '<div class="rr"><button data-rsend data-decision="reject" class="rej">✕ ' + esc(T('reject')) + '</button> <button data-rsend data-decision="approve" class="apv">✓ ' + esc(T('approve')) + '</button></div></div>'; }
+        '<div class="rr"><button type="button" data-rsend data-decision="reject" class="rej">✕ ' + esc(T('reject')) + '</button> <button type="button" data-rsend data-decision="approve" class="apv">✓ ' + esc(T('approve')) + '</button></div></div>';
+      var notice = c && c.reply && c.reply.notice ? '<div class="rnotice" role="alert">' + esc(T('answerLocked')) + '</div>' : '';
+      if (!recorded(c)) return inner + notice;
+      return (changeable(c) ? '<details class="rchange"><summary>' + esc(T('changeAnswer')) + '</summary>' + inner + '</details>' : '') + notice; }
   });
 })(window.VisualOffice = window.VisualOffice || {});
